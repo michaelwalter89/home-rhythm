@@ -1,3 +1,4 @@
+import * as Exercise from './exercise.mjs'
 import {clock,validDay,plus,monday,columns,contains} from './model.mjs'
 
 // A revision check and the data replacement share one serialised transaction.
@@ -124,6 +125,7 @@ export function validate(s){
       }
     }
   }
+  Exercise.validate(s,check,unique)
   check(s.week.rows.every(r=>columns(s).includes(r.owner)))
   return s
 }

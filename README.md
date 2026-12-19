@@ -2,7 +2,7 @@
 
 [Open Home Rhythm](https://michaelwalter89.github.io/home-rhythm/)
 
-A household chore board for one shared device. Try the example board or choose **Set up my home** to start saving your own chores.
+A household chore board with optional exercise plans for one shared device. Try the example board or choose **Set up my home** to start saving your own chores.
 
 ## Install on Android
 
@@ -27,11 +27,23 @@ Tap **Next reset** on the board to choose a date. The reset happens at the start
 - On a chore with a set number of repetitions, choose **Adjust target** to change this cycle only. Extra ticks stay recorded. Use **Edit** to change the usual target. Intervals measured in weeks still mean seven days per week.
 - **History → Planning cycles** shows the active and archived boards with their original date ranges.
 
+## Exercise
+
+Open **Settings → Household**, turn on **Show Exercise** and tap **Save settings**. Exercise starts off, with no activities assigned. Turn it off again to hide the board and exercise history while keeping your data.
+
+- In **Exercise**, use **Add activity** or the **+** beside a person's name. Pick from 42 activities or create a custom one. Type a new category to add it. The pencil edits a shared library entry. Tap a card name to change only that person's plan, pause it or copy it to someone else. A copy has its own targets and starts without the original person's ticks or notes.
+- Choose no target, a session count, every day, selected weekdays or a specific date. Planned minutes, kilometres and notes are optional. Clear **Repeat in future cycles** for this cycle only. A specific date is always a one-off.
+- Tap a circle to save a session. For a past day the initial time is the current household clock time on that day. Tap **Edit** or a tick to change the time or add details. A tick for each scheduled date counts towards the target. Additional sessions are always saved.
+- Tap **+** on a card to record extra sessions or select everyone who took part. Each person gets a separate record. A guest participant from the household can join without adding the activity to their plan.
+- Drag the six dots to reorder within a column. Tap them for move controls. Expand **Paused** and tap a name to resume a plan.
+- **Next reset** applies to both boards. Recurring plans start fresh each cycle. Completed and unfinished one-offs stay in history. No exercise rolls over as debt or affects chore deferrals.
+- Open **History → Exercise** to filter by person, activity, cycle, month, year or date range. Shared sessions count once per participant. Recorded totals use actual values only. Tap a session to correct or remove it, or use **Record session** to add one in an earlier cycle. **Plans for matching cycles** shows whole-cycle intentions, including plans with no sessions.
+
 ## Updating a previous installation
 
-Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 6**. Keep the same browser profile and site address. Clearing site data can delete your board.
+Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 7**. Keep the same browser profile and site address. Clearing site data can delete your board.
 
-The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. The new app accepts both the original weekly backups and the new cycle backups.
+The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 7 accepts original weekly backups and later cycle backups. Exercise is added only when enabled. Backups include all saved exercise plans, library changes and session history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
 
 ## Your data
 

@@ -319,3 +319,26 @@ button.confirmRemoval{background:#934632;color:white}
 button.confirmRemoval:not(:disabled):hover{background:#813c2a}
 .inactive{margin-top:10px}
 .inactive summary{color:var(--muted)}
+
+/* Exercise uses the board's scroll area and member colours. */
+.exercisePage .lanes{max-width:1200px;margin:auto}
+.exercisePage .lane{flex-basis:332px;max-width:620px;margin:0 auto}
+.exercisePage .lanehead{padding-block:9px}
+.exercisePage .lanehead .round{color:var(--accent)}
+.exercisePage .daily{display:flex;flex-wrap:wrap;justify-content:flex-start}
+.exercisePage .daily .indicator.dated,.exercisePage .checks .indicator,.exercisePage .extra{width:42px;flex:none}
+.exercisePage .datePager{width:100%}
+.exercisePage .grip{min-width:44px}
+.exercisePage .extra{margin-left:auto}
+.xPair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.xDays{display:flex;flex-wrap:wrap;gap:4px 18px}
+.xTabs{margin-bottom:20px}
+.xTabs button[aria-pressed=true]{background:#e3ede5;border-color:#b4cbbc;color:var(--green)}
+#xFilters{flex-direction:row;align-items:end}
+#xFilters label{min-width:min(100%,155px)}
+#xSession .people span{max-width:100%}
+@media(max-width:380px){
+ .exercisePage .lane{flex-basis:100%}
+ nav button{font-size:.75rem;padding-inline:1px}
+ .xPair{grid-template-columns:1fr}
+}

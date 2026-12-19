@@ -1,3 +1,5 @@
+import * as X from './exercise.mjs'
+import {exerciseUI} from './exercise-ui.mjs'
 import * as M from './model.mjs'
 import * as DB from './storage.mjs'
 import {categories} from './library.mjs'
@@ -16,7 +18,7 @@ function range(w){
   return (d.slice(0,7)===end.slice(0,7)?String(+d.slice(8)):fmt(d,d.slice(0,4)!==end.slice(0,4)))+' – '+fmt(end,true)
 }
 const colours=['Sage','Blue','Terracotta','Lavender','Honey','Rose','Teal','Stone']
-const nav={board:'Chore board',library:'Chore library',history:'History',settings:'Settings'}
+const nav={board:'Chore board',library:'Chore library',exercise:'Exercise',history:'History',settings:'Settings'}
 let s,page='board',busy=false,undo=null,timer,backFocus,installPrompt,offline=false
 let query='',filter='all',category='',who='',period='',historyMode='events',historyLimit=60
 const get=id=>M.chore(s,id),current=id=>M.row(s.week,id),label=id=>M.label(s,id)
@@ -78,19 +80,21 @@ async function commit(fn,message='',opts={}){
     else error(e)
   }finally{busy=false}
 }
+const exercise=exerciseUI({state:()=>s,esc,button,field,select,options,submit,heading,resetButton,fmt,range,badge,group,people,destination,
+  indicator,dayOffset,modal,toast,commit,render})
 function render(reset=false){
   renderedDay=M.today(s)
   const opened=$$("details[data-cat][open]").map(el=>el.dataset.cat),scroll=window.scrollY
   const board=$('.board'),left=board?board.scrollLeft:0,top=board?board.scrollTop:0
   const logo=`<div class="brand"><img src="./mark.svg" alt="">Home Rhythm</div>`
-  app.classList.toggle('showBoard',!s.setup&&page==='board')
+  app.classList.toggle('showBoard',!s.setup&&['board','exercise'].includes(page))
   if(s.setup){
     app.innerHTML=`<header class="top">${logo}${button('restore',icon('restore')+'Restore backup','quiet')}</header>${setup()}`
   }else{
-    const tabs=Object.entries(nav).map(([id,name])=>button('page:'+id,icon(id)+`<span>${name}</span>`,page===id?'selected':'','',page===id?'aria-current="page"':'')).join('')
+    const tabs=Object.entries(nav).filter(([id])=>id!=='exercise'||s.exercise?.enabled).map(([id,name])=>button('page:'+id,icon(id)+`<span>${name}</span>`,page===id?'selected':'','',page===id?'aria-current="page"':'')).join('')
     const banner=s.demo?`<aside class="welcome"><div>${icon('leaf',23)}<div><strong>Try the example board</strong><span>Set up your home to start saving your own chores.</span></div></div><div>${button('restore','Restore backup','quiet')}${button('start','Set up my home','setup-btn')}</div></aside>`:''
     app.innerHTML=`<header class="top">${logo}<nav>${tabs}</nav>${button('page:settings',icon('home',18)+`<span>${esc(s.name)}</span>`,'house')}</header>
-      <main class="${page}Page">${banner}${({board:boardView,library,history:historyPage,settings})[page]()}</main>`
+      <main class="${page}Page ${page==='exercise'?'boardPage':''}">${banner}${({board:boardView,library,exercise:exercise.board,history:historyPage,settings})[page]()}</main>`
   }
   if($('.board')&&!reset){$('.board').scrollLeft=left;$('.board').scrollTop=top}
   if(s.setup===2&&opened.length){for(const el of $$("details[data-cat]"))el.open=opened.includes(el.dataset.cat);window.scrollTo(0,scroll)}
@@ -137,9 +141,12 @@ function targetDialog(r){
   </form>`)
 }
 
+function resetButton(){
+  return button('cycle',icon('calendar',19)+'<span>Next reset <strong>'+dateLabel(s.week.reset)+'</strong></span>'+icon('edit',15),'resetDate','Next reset '+dateLabel(s.week.reset)+'. Change planning cycle')
+}
 function boardView(){
   const tools=button('undo',icon('undo'),'outline round','Undo last change',undo?'':'disabled')+addButton()
-  const reset=button('cycle',icon('calendar',19)+'<span>Next reset <strong>'+dateLabel(s.week.reset)+'</strong></span>'+icon('edit',15),'resetDate','Next reset '+dateLabel(s.week.reset)+'. Change planning cycle')
+  const reset=resetButton()
   const title=heading('This cycle',tools,'<span class="dates">'+range(s.week)+'</span>'+reset)
   const lanes=M.columns(s).map(id=>{
     const rows=s.week.rows.filter(r=>r.owner===id)
@@ -151,15 +158,17 @@ function boardView(){
     (!s.week.rows.length?`<p class="hint">Nothing due this cycle. ${button('page:library','Browse the chore library','text')}</p>`:'')
 }
 function indicator(r,e,key,caption='',highlight=false,disabled=false){
-  const name=e?e.helper||label(e.by):''
+  const by=e&&(e.member||e.by)
+  const name=e?e.helper||label(by):''
+  const action=r.activity?(e?'xEvent:'+e.id:'xTick:'+r.id+':'+key):(e?'editEvent:'+e.id:'log:'+r.id+':'+key)
   const title=(e?'Edit completion by '+name:'Record completion')+' · '+r.name+(caption?' · '+caption:'')
-  const checked=e?`<span class="check marked ${group(e.by)}">${icon('tick',16)}</span>`:`<span class="check">${esc(caption)}</span>`
-  if(r.kind==='daily'){
+  const checked=e?`<span class="check marked ${group(by)}">${icon('tick',16)}</span>`:`<span class="check">${esc(caption)}</span>`
+  if(r.kind==='daily'||r.activity&&key!=='now'){
     const day=M.weekday(key)
     const content='<span class="dow">'+day.slice(0,2)+'</span>'+checked+(e?'<span class="markedDate">'+caption+'</span>':'')
-    return button(e?'editEvent:'+e.id:'log:'+r.id+':'+key,content,'indicator dated'+(highlight?' today':''),(e?'Edit completion by '+name:'Record completion')+' · '+r.name+' · '+day+' '+fmt(key,true),disabled?'disabled':'')
+    return button(action,content,'indicator dated'+(highlight?' today':''),(e?'Edit completion by '+name:'Record completion')+' · '+r.name+' · '+day+' '+fmt(key,true),disabled?'disabled':'')
   }
-  return button(e?'editEvent:'+e.id:'log:'+r.id+':'+key,checked,'indicator '+(highlight?'today':''),title,disabled?'disabled':'')
+  return button(action,checked,'indicator '+(highlight?'today':''),title,disabled?'disabled':'')
 }
 function checksFor(r){
   const today=M.today(s),daily=r.kind==='daily',multiple=r.kind==='weekly'
@@ -357,6 +366,7 @@ function results(){
     ${button('status:'+c.id+':'+(c.status==='active'?'inactive':'active'),`<span></span>`,'switch '+(c.status==='active'?'on':''),(c.status==='active'?'Deactivate ':'Activate ')+c.name,'role="switch" aria-checked="'+(c.status==='active')+'"')}</div>`).join('')}</section>`).join('')||'<p>No matching chores.</p>'
 }
 function historyPage(){
+  if(exercise.showHistory())return exercise.historyHeader()+exercise.historyView()
   const weeks=[s.week,...s.archives]
   const controls=`<div class="filters"><select id="historyMode" aria-label="History view">${options([['events','Completions'],['deferrals','Deferrals'],['weeks','Planning cycles']],historyMode)}</select>
   <select id="period" aria-label="Cycle">${options([['','All cycles'],...weeks.map(w=>[w.start,range(w)+(!w.activity?' · No activity':'')])],period)}</select>
@@ -373,7 +383,7 @@ function historyPage(){
     content=`<section class="panel">${records.slice(0,historyLimit).map(historyMode==='events'?activityLine:defLine).join('')||'<p>No matching records.</p>'}
       ${records.length>historyLimit?button('more','Show more','outline'):''}</section>`
   }
-  return heading('History')+controls+content
+  return exercise.historyHeader()+controls+content
 }
 
 function otherPreference(){
@@ -428,6 +438,8 @@ function settings(){
       <small>Resets happen at the start of the selected date (12 am) in this time zone. Tap Next reset on the board to change it.</small>
       <label class="inline"><input type="checkbox" name="showTime" ${s.showTime?'checked':''}>Show minutes on cards</label>
       ${otherPreference()}
+      <div class="otherPref"><label class="inline"><input type="checkbox" name="exercise" ${s.exercise?.enabled?'checked':''}>Show Exercise</label>
+        <small>Plan movement together or individually. Hiding Exercise keeps your plans and history.</small></div>
       ${submit('Save settings')}</form></section>
     <section class="panel"><h2>People</h2>${active.map((m,i)=>`<div class="librow">
       ${button('person:'+m.id,badge(m.id)+esc(displayName(m))+icon('edit',16),'item')}
@@ -446,8 +458,9 @@ function settings(){
       <p>On an Android tablet, open the browser menu and choose Install and create shortcut, Add to Home screen or Install app. Landscape gives you the most room.</p>
       ${installPrompt?button('install','Install app','primary'):''}
       <p>Drag the six dots to move a card, or tap them to pick a column. Tap a tick to correct a record. A named person’s tick saves straight away. Use Edit to change who did it.</p>
+      ${s.exercise?.enabled?'<p>In Exercise, tap a circle to record a session or the + on a card to record together. Tap the name to edit, pause or copy the plan.</p>':''}
       <p>Move a chore to Not this cycle to defer it. Only cycles with recorded changes count towards deferrals.</p>
-      <small>Home Rhythm · Version 6</small>
+      <small>Home Rhythm · Version 7</small>
     </section></div></div>`
 }
 function editMember(m,reactivate=false){
@@ -483,6 +496,8 @@ function savePrefs(d){
     s.name=d.name.trim();s.zone=d.zone.trim();s.showTime=!!d.showTime
     M.roll(s)
     M.setOther(s,!!d.showOther)
+    X.enable(s,!!d.exercise)
+    if(!d.exercise)exercise.reset()
   },'Settings saved',{all:next>=s.week.reset,activity:false})
 }
 function backup(){
@@ -500,7 +515,7 @@ $('#restore').onchange=e=>{
   reader.onload=()=>{
     try{
       imported=DB.validate(JSON.parse(reader.result));M.roll(imported)
-      modal('Restore backup?',`<p>Replace everything on this device with the backup for <strong>${esc(imported.name)}</strong> containing ${M.events(imported).length} completions? You cannot undo this.</p>
+      modal('Restore backup?',`<p>Replace everything on this device with the backup for <strong>${esc(imported.name)}</strong> containing ${M.events(imported).length} chore completions${imported.exercise?' and '+X.records(imported).length+' exercise sessions':''}? You cannot undo this.</p>
         <footer>${button('close','Cancel','outline')}${button('confirmRestore','Replace and restore','primary')}</footer>`)
     }catch{imported=null;toast('Cannot restore that backup. Check the file and the device date.')}
   }
@@ -508,6 +523,7 @@ $('#restore').onchange=e=>{
   reader.readAsText(file);e.target.value=''
 }
 function home(){
+  exercise.reset()
   visibleOffset=null
   page='board';query=category=period=who='';filter='all';historyMode='events';window.scrollTo(0,0)
 }
@@ -518,6 +534,7 @@ async function act(b){
   if(busy)return
   const [a,id,extra]=b.dataset.act.split(':')
   if(a==='reload'){location.reload();return}
+  if(a.startsWith('x')&&s.exercise?.enabled)return exercise.act(a,id,extra)
   const c=get(id),r=current(id)
   switch(a){
     case 'cycle':cycleDialog();break
@@ -599,6 +616,7 @@ document.addEventListener('submit',e=>{
   e.preventDefault()
   const f=e.target,data={}
   new FormData(f).forEach((v,k)=>data[k]=v)
+  if(f.id.startsWith('x'))return exercise.form(f,data)
   if(f.id==='cycle'&&data.resetDate===s.week.reset)return close()
   if(f.id==='cycle')return commit(()=>{M.setReset(s,data.resetDate);visibleOffset=null},'Next reset · '+dateLabel(data.resetDate),{undo:true})
   if(f.id==='target')return commit(()=>M.setTarget(s,f.dataset.id,+data.count),'Cycle target updated',{undo:true})
@@ -614,6 +632,7 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',e=>{
   const el=e.target,v=el.value
+  if(el.form?.id.startsWith('x'))return exercise.change(el)
   if(el.name==='showOther'&&el.form.id==='prefs'){
     const assigned=s.chores.some(c=>c.owner==='other')||s.week.rows.some(r=>r.owner==='other')
     $('.otherWarning',el.form).hidden=el.checked||!assigned
@@ -657,7 +676,7 @@ function targetAt(d){
     return d.x>=r.left&&d.x<r.right
   })
   document.querySelectorAll('.over,.before').forEach(n=>n.classList.remove('over','before'))
-  if(!lane)return null
+  if(!lane||page==='exercise'&&lane!==d.card.closest('.lane'))return null
   lane.classList.add('over')
   const before=$$('.card',lane).find(el=>{
     if(el===d.card)return false
@@ -707,7 +726,7 @@ function endDrag(e){
   d.clone.remove();d.card.classList.remove('dragging')
   document.querySelectorAll('.over,.before').forEach(n=>n.classList.remove('over','before'))
   suppressClick=Date.now()+350
-  if(target)place(d.card.dataset.id,target.owner,target.before)
+  if(target)(page==='exercise'?exercise.move:place)(d.card.dataset.id,target.owner,target.before)
 }
 for(const kind of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(kind,endDrag)
 document.addEventListener('click',e=>{
@@ -722,7 +741,7 @@ async function checkCycle(){
   try{
     const today=M.today(s)
     if(M.contains(s.week,today)){
-      if(renderedDay!==today&&page==='board'&&!s.setup&&overlay.hidden){
+      if(renderedDay!==today&&['board','exercise'].includes(page)&&!s.setup&&overlay.hidden){
         visibleOffset=null
         render()
       }

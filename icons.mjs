@@ -1,4 +1,5 @@
 const paths={
+ exercise:'M2 12h5l3-8 4 16 3-8h5',
  board:'M3 4h18v16H3zM9 4v16M15 4v16',
  library:'M4 4v16M8 4v16M12 5v15M16 4l5 15',
  history:'M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v6l3 2',
