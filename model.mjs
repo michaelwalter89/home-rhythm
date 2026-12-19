@@ -1,5 +1,9 @@
-import * as Exercise from './exercise.mjs'
 import {catalogue} from './library.mjs'
+import * as Exercise from './exercise.mjs'
+import Health from './health.mjs'
+
+export const trackers=()=>[Exercise,Health]
+const allRows=w=>[...w.rows,...trackers().flatMap(t=>t.rows(w))]
 export const uid=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(36)).join('-')
 export const copy=x=>JSON.parse(JSON.stringify(x))
 export const date=d=>new Date(d+'T12:00:00Z')
@@ -62,7 +66,7 @@ export function saveMember(s,id,name,colour,reactivate=false){
   if(m){
     m.name=name
     m.colour=colour
-    if(reactivate){m.active=true;Exercise.refresh(s)}
+    if(reactivate){m.active=true;for(const t of trackers())t.refresh(s)}
   }else s.members.push({id:uid(),name,colour,active:true})
 }
 export function reorderMember(s,id,step){
@@ -172,7 +176,7 @@ export function setTarget(s,id,n){
 export function setReset(s,reset,day=today(s)){
   const w=s.week
   if(!validDay(reset)||!contains(w,day)||reset<=day)throw Error('Choose a reset date after today.')
-  if([...w.rows,...Exercise.rows(w)].some(r=>r.events.some(e=>e.when.slice(0,10)>=reset)))throw Error('Choose a date after the last recorded completion.')
+  if(allRows(w).some(r=>r.events.some(e=>e.when.slice(0,10)>=reset)))throw Error('Choose a date after the last recorded completion.')
   // A shorter window must not remove already allocated future cards.
   const dates=lastDates(s)
   for(const r of w.rows){
@@ -204,7 +208,7 @@ function closeCycle(s,dates){
   finishWeek(w)
   s.archives.unshift(w)
   s.week=cycle(w.reset)
-  Exercise.rollover(s,w)
+  for(const t of trackers())t.rollover(s,w)
   sync(s,dates)
 }
 export function roll(s,day=today(s)){
@@ -220,7 +224,7 @@ export function roll(s,day=today(s)){
 export function startToday(s,day=today(s)){
   const w=s.week
   if(!contains(w,day)||day===w.start)throw Error('This cycle already starts today.')
-  if([...w.rows,...Exercise.rows(w)].some(r=>r.events.some(e=>e.when.slice(0,10)>day)))throw Error('Check the device date before starting a new cycle.')
+  if(allRows(w).some(r=>r.events.some(e=>e.when.slice(0,10)>day)))throw Error('Check the device date before starting a new cycle.')
   const carry=[]
   w.reset=day
   for(const r of w.rows){

@@ -320,16 +320,16 @@ button.confirmRemoval:not(:disabled):hover{background:#813c2a}
 .inactive{margin-top:10px}
 .inactive summary{color:var(--muted)}
 
-/* Exercise uses the board's scroll area and member colours. */
-.exercisePage .lanes{max-width:1200px;margin:auto}
-.exercisePage .lane{flex-basis:332px;max-width:620px;margin:0 auto}
-.exercisePage .lanehead{padding-block:9px}
-.exercisePage .lanehead .round{color:var(--accent)}
-.exercisePage .daily{display:flex;flex-wrap:wrap;justify-content:flex-start}
-.exercisePage .daily .indicator.dated,.exercisePage .checks .indicator,.exercisePage .extra{width:42px;flex:none}
-.exercisePage .datePager{width:100%}
-.exercisePage .grip{min-width:44px}
-.exercisePage .extra{margin-left:auto}
+/* Each routine board uses the board's scroll area and member colours. */
+.routinePage .lanes{max-width:1200px;margin:auto}
+.routinePage .lane{flex-basis:332px;max-width:620px;margin:0 auto}
+.routinePage .lanehead{padding-block:9px}
+.routinePage .lanehead .round{color:var(--accent)}
+.routinePage .daily{display:flex;flex-wrap:wrap;justify-content:flex-start}
+.routinePage .daily .indicator.dated,.routinePage .checks .indicator,.routinePage .extra{width:42px;flex:none}
+.routinePage .datePager{width:100%}
+.routinePage .grip{min-width:44px}
+.routinePage .extra{margin-left:auto}
 .xPair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .xDays{display:flex;flex-wrap:wrap;gap:4px 18px}
 .xTabs{margin-bottom:20px}
@@ -338,7 +338,23 @@ button.confirmRemoval:not(:disabled):hover{background:#813c2a}
 #xFilters label{min-width:min(100%,155px)}
 #xSession .people span{max-width:100%}
 @media(max-width:380px){
- .exercisePage .lane{flex-basis:100%}
+ .routinePage .lane{flex-basis:100%}
  nav button{font-size:.75rem;padding-inline:1px}
  .xPair{grid-template-columns:1fr}
+}
+
+.hiddenPlans{align-self:flex-start;font-size:.9rem}
+[data-frequency="count"] small{margin-top:6px}
+@media(min-width:721px) and (max-width:940px){
+ nav button{font-size:.85rem;gap:5px;padding:0 7px}
+ nav button svg{display:none}
+}
+@media(max-width:460px){
+ nav{gap:1px}
+ nav button{font-size:.76rem;padding-inline:1px}
+}
+@media(max-width:375px){
+ nav.sixTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+ nav.sixTabs button{flex-direction:row;min-height:44px;gap:4px}
+ nav.sixTabs svg{width:16px;height:16px}
 }

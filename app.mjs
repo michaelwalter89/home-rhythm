@@ -1,5 +1,4 @@
-import * as X from './exercise.mjs'
-import {exerciseUI} from './exercise-ui.mjs'
+import {routineUI} from './exercise-ui.mjs'
 import * as M from './model.mjs'
 import * as DB from './storage.mjs'
 import {categories} from './library.mjs'
@@ -18,7 +17,7 @@ function range(w){
   return (d.slice(0,7)===end.slice(0,7)?String(+d.slice(8)):fmt(d,d.slice(0,4)!==end.slice(0,4)))+' – '+fmt(end,true)
 }
 const colours=['Sage','Blue','Terracotta','Lavender','Honey','Rose','Teal','Stone']
-const nav={board:'Chore board',library:'Chore library',exercise:'Exercise',history:'History',settings:'Settings'}
+const nav={board:'Chore board',library:'Chore library',exercise:'Exercise',health:'Health',history:'History',settings:'Settings'}
 let s,page='board',busy=false,undo=null,timer,backFocus,installPrompt,offline=false
 let query='',filter='all',category='',who='',period='',historyMode='events',historyLimit=60
 const get=id=>M.chore(s,id),current=id=>M.row(s.week,id),label=id=>M.label(s,id)
@@ -80,21 +79,38 @@ async function commit(fn,message='',opts={}){
     else error(e)
   }finally{busy=false}
 }
-const exercise=exerciseUI({state:()=>s,esc,button,field,select,options,submit,heading,resetButton,fmt,range,badge,group,people,destination,
-  indicator,dayOffset,modal,toast,commit,render})
+const routineViews=Object.fromEntries(M.trackers().map(t=>[t.key,routineUI(t,nav[t.key],{state:()=>s,esc,button,field,select,options,submit,heading,resetButton,fmt,range,badge,group,people,destination,
+  indicator,dayOffset,modal,toast,commit,render})]))
+let historyTab=0
+const historyKeys=['board','exercise','health']
+const selectedRoutine=()=>routineViews[page==='history'?historyKeys[historyTab]:page]
+function resetRoutines(){
+  historyTab=0
+  for(const view of Object.values(routineViews))view.reset()
+}
+function historyHeader(){
+  if(!s.health?.enabled&&!s.exercise?.enabled)return heading('History')
+  const tab=selectedRoutine()
+  const tabs=historyKeys.map((key,i)=>{
+    if(i&&!s[key]?.enabled)return ''
+    return button('xTab:'+i,i?nav[key]:'Chores','outline','',`aria-pressed="${historyTab===i}"`)
+  })
+  return heading('History',tab?button('xSession',icon('plus')+tab.recordTitle,'primary'):'')+
+    '<div class="actions xTabs">'+tabs.join('')+'</div>'
+}
 function render(reset=false){
   renderedDay=M.today(s)
   const opened=$$("details[data-cat][open]").map(el=>el.dataset.cat),scroll=window.scrollY
   const board=$('.board'),left=board?board.scrollLeft:0,top=board?board.scrollTop:0
   const logo=`<div class="brand"><img src="./mark.svg" alt="">Home Rhythm</div>`
-  app.classList.toggle('showBoard',!s.setup&&['board','exercise'].includes(page))
+  app.classList.toggle('showBoard',!s.setup&&(page==='board'||!!routineViews[page]))
   if(s.setup){
     app.innerHTML=`<header class="top">${logo}${button('restore',icon('restore')+'Restore backup','quiet')}</header>${setup()}`
   }else{
-    const tabs=Object.entries(nav).filter(([id])=>id!=='exercise'||s.exercise?.enabled).map(([id,name])=>button('page:'+id,icon(id)+`<span>${name}</span>`,page===id?'selected':'','',page===id?'aria-current="page"':'')).join('')
+    const tabs=Object.entries(nav).filter(([id])=>!routineViews[id]||s[id]?.enabled).map(([id,name])=>button('page:'+id,icon(id)+`<span>${name}</span>`,page===id?'selected':'','',page===id?'aria-current="page"':'')).join('')
     const banner=s.demo?`<aside class="welcome"><div>${icon('leaf',23)}<div><strong>Try the example board</strong><span>Set up your home to start saving your own chores.</span></div></div><div>${button('restore','Restore backup','quiet')}${button('start','Set up my home','setup-btn')}</div></aside>`:''
-    app.innerHTML=`<header class="top">${logo}<nav>${tabs}</nav>${button('page:settings',icon('home',18)+`<span>${esc(s.name)}</span>`,'house')}</header>
-      <main class="${page}Page ${page==='exercise'?'boardPage':''}">${banner}${({board:boardView,library,exercise:exercise.board,history:historyPage,settings})[page]()}</main>`
+    app.innerHTML=`<header class="top">${logo}<nav class="${s.health?.enabled&&s.exercise?.enabled?'sixTabs':''}">${tabs}</nav>${button('page:settings',icon('home',18)+`<span>${esc(s.name)}</span>`,'house')}</header>
+      <main class="${page}Page ${routineViews[page]?'routinePage boardPage':''}">${banner}${(routineViews[page]?.board||({board:boardView,library,history:historyPage,settings})[page])()}</main>`
   }
   if($('.board')&&!reset){$('.board').scrollLeft=left;$('.board').scrollTop=top}
   if(s.setup===2&&opened.length){for(const el of $$("details[data-cat]"))el.open=opened.includes(el.dataset.cat);window.scrollTo(0,scroll)}
@@ -120,7 +136,7 @@ function cycleDialog(){
     ${field('resetDate','Next reset',s.week.reset,`type="date" required min="${M.plus(today,1)}" max="9999-12-24"`)}
     <small>Resets at 12 am at the start of the selected date in ${esc(s.zone)}. To include Friday, choose Saturday.</small>
     <div class="cyclePreview" id="cyclePreview" aria-live="polite"></div>
-    <p>Your allocations and ticks stay in place. Later cycles last seven days. To adjust a target, tap the chore name on the board.</p>
+    <p>Your allocations and ticks stay in place. Later cycles last seven days. Tap a card name to adjust its target.${s.exercise?.enabled||s.health?.enabled?' Weekly routine counts stay fixed. Daily and weekday plans follow the dates.':''}</p>
     <footer>${button('close','Cancel','quiet')}${submit('Save reset date')}</footer>
   </form><div class="manualStart">${same?'<small>This cycle already starts today. You can start a new one tomorrow.</small>':button('startNow','Start a new cycle today','outline')}</div>`)
   previewCycle(s.week.reset)
@@ -366,7 +382,7 @@ function results(){
     ${button('status:'+c.id+':'+(c.status==='active'?'inactive':'active'),`<span></span>`,'switch '+(c.status==='active'?'on':''),(c.status==='active'?'Deactivate ':'Activate ')+c.name,'role="switch" aria-checked="'+(c.status==='active')+'"')}</div>`).join('')}</section>`).join('')||'<p>No matching chores.</p>'
 }
 function historyPage(){
-  if(exercise.showHistory())return exercise.historyHeader()+exercise.historyView()
+  if(selectedRoutine())return historyHeader()+selectedRoutine().historyView()
   const weeks=[s.week,...s.archives]
   const controls=`<div class="filters"><select id="historyMode" aria-label="History view">${options([['events','Completions'],['deferrals','Deferrals'],['weeks','Planning cycles']],historyMode)}</select>
   <select id="period" aria-label="Cycle">${options([['','All cycles'],...weeks.map(w=>[w.start,range(w)+(!w.activity?' · No activity':'')])],period)}</select>
@@ -383,7 +399,7 @@ function historyPage(){
     content=`<section class="panel">${records.slice(0,historyLimit).map(historyMode==='events'?activityLine:defLine).join('')||'<p>No matching records.</p>'}
       ${records.length>historyLimit?button('more','Show more','outline'):''}</section>`
   }
-  return exercise.historyHeader()+controls+content
+  return historyHeader()+controls+content
 }
 
 function otherPreference(){
@@ -440,6 +456,8 @@ function settings(){
       ${otherPreference()}
       <div class="otherPref"><label class="inline"><input type="checkbox" name="exercise" ${s.exercise?.enabled?'checked':''}>Show Exercise</label>
         <small>Plan movement together or individually. Hiding Exercise keeps your plans and history.</small></div>
+      <div class="otherPref"><label class="inline"><input type="checkbox" name="health" ${s.health?.enabled?'checked':''}>Show Health</label>
+        <small>Choose personal routines and set your own targets. Hiding Health keeps your plans and history.</small></div>
       ${submit('Save settings')}</form></section>
     <section class="panel"><h2>People</h2>${active.map((m,i)=>`<div class="librow">
       ${button('person:'+m.id,badge(m.id)+esc(displayName(m))+icon('edit',16),'item')}
@@ -460,7 +478,8 @@ function settings(){
       <p>Drag the six dots to move a card, or tap them to pick a column. Tap a tick to correct a record. A named person’s tick saves straight away. Use Edit to change who did it.</p>
       ${s.exercise?.enabled?'<p>In Exercise, tap a circle to record a session or the + on a card to record together. Tap the name to edit, pause or copy the plan.</p>':''}
       <p>Move a chore to Not this cycle to defer it. Only cycles with recorded changes count towards deferrals.</p>
-      <small>Home Rhythm · Version 7</small>
+      ${s.health?.enabled||s.exercise?.enabled?'<p>Weekly counts stay the same in short or long cycles. Tap a plan name and choose Adjust target for this cycle only. Daily and weekday plans follow the actual dates.</p>':''}
+      <small>Home Rhythm · Version 8</small>
     </section></div></div>`
 }
 function editMember(m,reactivate=false){
@@ -496,8 +515,8 @@ function savePrefs(d){
     s.name=d.name.trim();s.zone=d.zone.trim();s.showTime=!!d.showTime
     M.roll(s)
     M.setOther(s,!!d.showOther)
-    X.enable(s,!!d.exercise)
-    if(!d.exercise)exercise.reset()
+    for(const t of M.trackers())if(!!s[t.key]?.enabled!==!!d[t.key])t.enable(s,!!d[t.key])
+    if(!s[historyKeys[historyTab]]?.enabled)historyTab=0
   },'Settings saved',{all:next>=s.week.reset,activity:false})
 }
 function backup(){
@@ -515,7 +534,7 @@ $('#restore').onchange=e=>{
   reader.onload=()=>{
     try{
       imported=DB.validate(JSON.parse(reader.result));M.roll(imported)
-      modal('Restore backup?',`<p>Replace everything on this device with the backup for <strong>${esc(imported.name)}</strong> containing ${M.events(imported).length} chore completions${imported.exercise?' and '+X.records(imported).length+' exercise sessions':''}? You cannot undo this.</p>
+      modal('Restore backup?',`<p>Replace everything on this device with the backup for <strong>${esc(imported.name)}</strong> containing ${M.events(imported).length} chore completions${M.trackers().filter(t=>imported[t.key]).map(t=>', '+t.records(imported).length+(t.key==='health'?' health completions':' exercise sessions')).join('')}? You cannot undo this.</p>
         <footer>${button('close','Cancel','outline')}${button('confirmRestore','Replace and restore','primary')}</footer>`)
     }catch{imported=null;toast('Cannot restore that backup. Check the file and the device date.')}
   }
@@ -523,7 +542,7 @@ $('#restore').onchange=e=>{
   reader.readAsText(file);e.target.value=''
 }
 function home(){
-  exercise.reset()
+  resetRoutines()
   visibleOffset=null
   page='board';query=category=period=who='';filter='all';historyMode='events';window.scrollTo(0,0)
 }
@@ -534,7 +553,12 @@ async function act(b){
   if(busy)return
   const [a,id,extra]=b.dataset.act.split(':')
   if(a==='reload'){location.reload();return}
-  if(a.startsWith('x')&&s.exercise?.enabled)return exercise.act(a,id,extra)
+  if(a==='xTab'){
+    historyTab=Number(id)
+    notice.hidden=true
+    return render()
+  }
+  if(a.startsWith('x'))return selectedRoutine()?.act(a,id,extra)
   const c=get(id),r=current(id)
   switch(a){
     case 'cycle':cycleDialog();break
@@ -548,7 +572,7 @@ async function act(b){
       if(inDetail)detail(c)
       break
     }
-    case 'page':page=id;render(true);break
+    case 'page':notice.hidden=true;page=id;render(true);break
     case 'start':return commit(()=>{s=M.initial();home()})
     case 'newPerson':$('#members').insertAdjacentHTML('beforeend',memberInputs({name:'',colour:$$('.member').length%8,id:M.uid()}));$('.member:last-child input').focus();break
     case 'dropPerson':if($$('.member').length>1)b.closest('.member').remove();else toast('Add at least one person.');break
@@ -616,7 +640,7 @@ document.addEventListener('submit',e=>{
   e.preventDefault()
   const f=e.target,data={}
   new FormData(f).forEach((v,k)=>data[k]=v)
-  if(f.id.startsWith('x'))return exercise.form(f,data)
+  if(f.id.startsWith('x'))return selectedRoutine()?.form(f,data)
   if(f.id==='cycle'&&data.resetDate===s.week.reset)return close()
   if(f.id==='cycle')return commit(()=>{M.setReset(s,data.resetDate);visibleOffset=null},'Next reset · '+dateLabel(data.resetDate),{undo:true})
   if(f.id==='target')return commit(()=>M.setTarget(s,f.dataset.id,+data.count),'Cycle target updated',{undo:true})
@@ -632,7 +656,7 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',e=>{
   const el=e.target,v=el.value
-  if(el.form?.id.startsWith('x'))return exercise.change(el)
+  if(el.form?.id.startsWith('x'))return selectedRoutine()?.change(el)
   if(el.name==='showOther'&&el.form.id==='prefs'){
     const assigned=s.chores.some(c=>c.owner==='other')||s.week.rows.some(r=>r.owner==='other')
     $('.otherWarning',el.form).hidden=el.checked||!assigned
@@ -676,7 +700,7 @@ function targetAt(d){
     return d.x>=r.left&&d.x<r.right
   })
   document.querySelectorAll('.over,.before').forEach(n=>n.classList.remove('over','before'))
-  if(!lane||page==='exercise'&&lane!==d.card.closest('.lane'))return null
+  if(!lane||routineViews[page]&&lane!==d.card.closest('.lane'))return null
   lane.classList.add('over')
   const before=$$('.card',lane).find(el=>{
     if(el===d.card)return false
@@ -726,7 +750,7 @@ function endDrag(e){
   d.clone.remove();d.card.classList.remove('dragging')
   document.querySelectorAll('.over,.before').forEach(n=>n.classList.remove('over','before'))
   suppressClick=Date.now()+350
-  if(target)(page==='exercise'?exercise.move:place)(d.card.dataset.id,target.owner,target.before)
+  if(target)(routineViews[page]?.move||place)(d.card.dataset.id,target.owner,target.before)
 }
 for(const kind of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(kind,endDrag)
 document.addEventListener('click',e=>{
@@ -741,7 +765,7 @@ async function checkCycle(){
   try{
     const today=M.today(s)
     if(M.contains(s.week,today)){
-      if(renderedDay!==today&&['board','exercise'].includes(page)&&!s.setup&&overlay.hidden){
+      if(renderedDay!==today&&(page==='board'||!!routineViews[page])&&!s.setup&&overlay.hidden){
         visibleOffset=null
         render()
       }

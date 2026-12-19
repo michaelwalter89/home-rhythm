@@ -2,7 +2,7 @@
 
 [Open Home Rhythm](https://michaelwalter89.github.io/home-rhythm/)
 
-A household chore board with optional exercise plans for one shared device. Try the example board or choose **Set up my home** to start saving your own chores.
+A household chore board with optional exercise and health plans for one shared device. Try the example board or choose **Set up my home** to start saving your own chores.
 
 ## Install on Android
 
@@ -27,23 +27,36 @@ Tap **Next reset** on the board to choose a date. The reset happens at the start
 - On a chore with a set number of repetitions, choose **Adjust target** to change this cycle only. Extra ticks stay recorded. Use **Edit** to change the usual target. Intervals measured in weeks still mean seven days per week.
 - **History → Planning cycles** shows the active and archived boards with their original date ranges.
 
-## Exercise
+## Exercise and Health
 
-Open **Settings → Household**, turn on **Show Exercise** and tap **Save settings**. Exercise starts off, with no activities assigned. Turn it off again to hide the board and exercise history while keeping your data.
+In **Settings → Household**, turn on **Show Exercise** or **Show Health**, then tap **Save settings**. The two boards work independently. Both start off for new households. Existing Exercise settings stay in place. Hiding a board keeps its plans and history, including in backups.
 
-- In **Exercise**, use **Add activity** or the **+** beside a person's name. Pick from 42 activities or create a custom one. Type a new category to add it. The pencil edits a shared library entry. Tap a card name to change only that person's plan, pause it or copy it to someone else. A copy has its own targets and starts without the original person's ticks or notes.
-- Choose no target, a session count, every day, selected weekdays or a specific date. Planned minutes, kilometres and notes are optional. Clear **Repeat in future cycles** for this cycle only. A specific date is always a one-off.
-- Tap a circle to save a session. For a past day the initial time is the current household clock time on that day. Tap **Edit** or a tick to change the time or add details. A tick for each scheduled date counts towards the target. Additional sessions are always saved.
-- Tap **+** on a card to record extra sessions or select everyone who took part. Each person gets a separate record. A guest participant from the household can join without adding the activity to their plan.
-- Drag the six dots to reorder within a column. Tap them for move controls. Expand **Paused** and tap a name to resume a plan.
-- **Next reset** applies to both boards. Recurring plans start fresh each cycle. Completed and unfinished one-offs stay in history. No exercise rolls over as debt or affects chore deferrals.
-- Open **History → Exercise** to filter by person, activity, cycle, month, year or date range. Shared sessions count once per participant. Recorded totals use actual values only. Tap a session to correct or remove it, or use **Record session** to add one in an earlier cycle. **Plans for matching cycles** shows whole-cycle intentions, including plans with no sessions.
+- Use **Add activity** in Exercise or **Add routine** in Health. The **+** beside a name opens that person's choices. The libraries include 42 exercise activities and 20 health routines. Health starts with names only. No routines are assigned and there are no suggested frequencies or doses.
+- Type a new category when creating a custom entry. The pencil edits a shared library entry. Tap a card name to change a personal plan, add notes, pause it or copy it to another person. A copy has its own targets and starts without the original person's ticks or notes.
+- Tap a circle to record a completion. For a past day the initial time is the current household clock time on that day. Tap **Edit** or a tick to correct it. Exercise also has optional minutes and kilometres.
+- Tap **+** on the card to record an extra completion or select several people. Each gets a separate record. Joining once does not create a plan.
+- Drag the six dots to reorder within a column or tap them for move controls. Expand **Paused** and tap a plan to resume it.
+- Open **History → Health** or **History → Exercise** to filter by person, activity, cycle, month, year or date range. Tap a record to edit or remove it. You can also add a record in an earlier cycle. Shared activities count once per participant. Exercise totals use actual measurements only. **Plans for matching cycles** shows whole-cycle intentions, including plans with no completions.
+
+### Weekly targets and flexible cycles
+
+**Weekly count** is the usual target for a seven-day cycle. It stays fixed when the reset date changes. For example, a count of three stays at three in a five-day or ten-day cycle. Existing Exercise counts follow this same rule.
+
+Tap a weekly card name and choose **Adjust target** to change just this cycle. The adjustment survives reset date edits and expires at the next reset. **Use weekly target** removes it early. To change the usual number, choose **Edit plan**. Already recorded completions stay saved.
+
+**Every day** and **Selected weekdays** use the actual dates in the cycle. On these plans, each scheduled day counts once. Extra completions are kept. **No target** lets you record as you go. Clear **Repeat in future cycles** to make a one-off. A specific date is always a one-off.
+
+Recurring plans start fresh at each household reset. One-offs stay in history. Incomplete routines create no backlog and have no effect on chore deferrals.
+
+### Shared tablet visibility
+
+Select **Hide from the shared board** in a plan to hide the card. Tap **Hidden plans** in the person's column to record or edit it. This is a display preference only. Anyone with the tablet can open hidden plans, browse the library or view History. Backups include these records and notes in plain text. Keep them somewhere private.
 
 ## Updating a previous installation
 
-Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 7**. Keep the same browser profile and site address. Clearing site data can delete your board.
+Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 8**. Keep the same browser profile and site address. Clearing site data can delete your board.
 
-The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 7 accepts original weekly backups and later cycle backups. Exercise is added only when enabled. Backups include all saved exercise plans, library changes and session history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
+The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 8 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
 
 ## Your data
 

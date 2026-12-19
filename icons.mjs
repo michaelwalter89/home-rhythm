@@ -1,4 +1,5 @@
 const paths={
+ health:'M12 21 3.5 12.2C-2 5.8 6.6-.8 12 5.6 17.4-.8 26 5.8 20.5 12.2Z',
  exercise:'M2 12h5l3-8 4 16 3-8h5',
  board:'M3 4h18v16H3zM9 4v16M15 4v16',
  library:'M4 4v16M8 4v16M12 5v15M16 4l5 15',
