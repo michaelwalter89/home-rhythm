@@ -1,3 +1,4 @@
+import {distribution} from './distribution.mjs'
 import {choreSearch} from './chore-search.mjs'
 import {routineUI} from './exercise-ui.mjs'
 import * as M from './model.mjs'
@@ -20,6 +21,7 @@ function range(w){
 const colours=['Sage','Blue','Terracotta','Lavender','Honey','Rose','Teal','Stone']
 const nav={board:'Chore board',library:'Chore library',exercise:'Exercise',health:'Health',history:'History',settings:'Settings'}
 let s,page='board',busy=false,undo=null,timer,backFocus,installPrompt,offline=false
+let distributionPeriod='current'
 let query='',filter='all',category='',who='',period='',historyMode='events',historyLimit=60
 const get=id=>M.chore(s,id),current=id=>M.row(s.week,id),label=id=>M.label(s,id)
 const displayName=m=>M.reservedName(m.name)?m.name+' (member)':m.name
@@ -39,6 +41,7 @@ function modal(title,content){
   $('section',overlay).focus()
 }
 function close(){
+  imported=null
   overlay.hidden=true;overlay.innerHTML='';app.removeAttribute('inert');document.body.classList.remove('locked')
   if(backFocus&&backFocus.isConnected)backFocus.focus({preventScroll:true})
 }
@@ -468,12 +471,54 @@ function results(){
     ${button('edit:'+c.id,icon('edit',18),'round','Edit '+c.name)}
     ${button('status:'+c.id+':'+(c.status==='active'?'inactive':'active'),`<span></span>`,'switch '+(c.status==='active'?'on':''),(c.status==='active'?'Deactivate ':'Activate ')+c.name,'role="switch" aria-checked="'+(c.status==='active')+'"')}</div>`).join('')}</section>`).join('')||'<p>No matching chores.</p>'
 }
+function estimate({count,minutes,missing}){
+  if(!count)return '–'
+  if(count===missing)return 'Unknown'
+  return [minutes>=60?Math.floor(minutes/60)+' h':'',minutes%60?minutes%60+' min':''].filter(Boolean).join(' ')
+}
+function shareBar(amount,total,label){
+  return `<span class="shareMetric"><span>${label}</span><progress aria-hidden="true" max="${total||1}" value="${amount}"></progress></span>`
+}
+function shareRow(p,totals){
+  const person=M.person(s,p.id)
+  const name=destination(p.id)+(person&&!person.active?' (inactive)':'')
+  const label=`<span class="shareName">${badge(p.id)}<span>${esc(name)}</span></span>`
+  const cells=label+shareBar(p.count,totals.count,p.count)+shareBar(p.minutes,totals.minutes,estimate(p))
+  const cls='shareRow '+group(p.id)
+  if(!p.count)return `<div class="${cls} shareGrid">${cells}</div>`
+  return `<details class="${cls}"><summary class="shareGrid">${cells}</summary>
+    <ul>${p.items.map(i=>`<li><span>${i.count} × ${esc(i.name)}</span><span>${estimate(i)}</span></li>`).join('')}</ul>
+    ${p.missing?`<small>${p.missing} of ${p.count} without a time estimate</small>`:''}</details>`
+}
+function sharePanel(title,totals,completed){
+  const unit=completed?'completion':'occurrence'
+  const amount=totals.count+' '+unit+(totals.count===1?'':'s')
+  const duration=totals.minutes?' · '+estimate(totals)+' estimated':''
+  const missing=totals.missing?`<small class="missingTime">${totals.missing} of ${totals.count} without a time estimate</small>`:''
+  return `<section class="panel sharePanel"><h2>${title}</h2>
+    ${totals.count?`<p>${amount}${duration}</p>${missing}
+      <div class="shareGrid shareHead"><span>${completed?'Completed by':'Allocated to'}</span><span>Count</span><span>Est. time</span></div>
+      ${totals.rows.map(p=>shareRow(p,totals)).join('')}`:`<p>${completed?'No completions recorded for this period.':'Nothing left on the active board.'}</p>`}</section>`
+}
+function distributionView(){
+  const {completed,remaining,setAside}=distribution(s,distributionPeriod)
+  return `<div class="sharePanels">${sharePanel('Completed',completed,true)}
+    ${remaining?sharePanel('Still planned',remaining,false):''}</div>
+    ${setAside?`<small>${setAside} set aside in “Not this cycle” and excluded from the plan.</small>`:''}
+    <small class="shareNote">Tap a name to see the chores. Each bar shows a share of the column total. Time uses saved estimates. These figures leave out unrecorded work and can’t measure effort or fairness.</small>`
+}
+
 function historyPage(){
   if(selectedRoutine())return historyHeader()+selectedRoutine().historyView()
   const weeks=[s.week,...s.archives]
-  const controls=`<div class="filters"><select id="historyMode" aria-label="History view">${options([['events','Completions'],['deferrals','Deferrals'],['weeks','Planning cycles']],historyMode)}</select>
-  <select id="period" aria-label="Cycle">${options([['','All cycles'],...weeks.map(w=>[w.start,range(w)+(!w.activity?' · No activity':'')])],period)}</select>
+  const showShares=historyMode==='distribution'
+  const cycles=showShares
+    ?[['current','This cycle · '+range(s.week)],['','All cycles'],...s.archives.map(w=>[w.start,range(w)])]
+    :[['','All cycles'],...weeks.map(w=>[w.start,range(w)+(!w.activity?' · No activity':'')])]
+  const controls=`<div class="filters"><select id="historyMode" aria-label="History view">${options([['events','Completions'],['distribution','Chore distribution'],['deferrals','Deferrals'],['weeks','Planning cycles']],historyMode)}</select>
+  <select id="period" aria-label="Cycle">${options(cycles,showShares?distributionPeriod:period)}</select>
   ${historyMode==='events'?`<select id="who" aria-label="Completed by">${options([['','Everyone'],...s.members.map(m=>[m.id,displayName(m)+(m.active?'':' (inactive)')]),['other','Other']],who)}</select>`:''}</div>`
+  if(showShares)return historyHeader()+controls+distributionView()
   const match=w=>!period||w.start===period
   let content
   if(historyMode==='weeks'){
@@ -556,7 +601,7 @@ function settings(){
           ${button('reactivate:'+m.id,'Reactivate','text','Reactivate '+m.name)}</div>`).join('')}</details>`:''}</section></div>
     <div><section class="panel"><h2>Data and backups</h2>
       <p>${s.demo?'This example resets on reload. Set up your home to save changes.':'Your household lives in this browser on this device. Clearing site data, losing the tablet or changing web addresses can leave you without your records.'}</p>
-      <p>Save a backup regularly and keep it somewhere private. Restoring replaces all current data.</p>
+      <p>Save a backup regularly. The file includes your full history and is unencrypted. Keep it private. Restoring replaces all current data.</p>
       <div class="actions">${s.demo?'':button('backup',icon('save')+'Save backup','primary')}${button('restore',icon('restore')+'Restore backup','outline')}</div>
     </section><section class="panel"><h2>Using Home Rhythm</h2>
       <p id="cacheState">${offline?'Offline files are ready.':'Offline files not confirmed. Keep this page open while online.'}</p>
@@ -566,7 +611,7 @@ function settings(){
       ${s.exercise?.enabled?'<p>In Exercise, tap a circle to record a session or the + on a card to record together. Tap the name to edit, pause or copy the plan.</p>':''}
       <p>Move a chore to Not this cycle to defer it. Only cycles with recorded changes count towards deferrals.</p>
       ${s.health?.enabled||s.exercise?.enabled?'<p>Weekly counts stay the same in short or long cycles. Tap a plan name and choose Adjust target for this cycle only. Daily and weekday plans follow the actual dates.</p>':''}
-      <small>Home Rhythm · Version 9</small>
+      <small>Home Rhythm · Version 10</small>
     </section></div></div>`
 }
 function editMember(m,reactivate=false){
@@ -613,6 +658,39 @@ function backup(){
   document.body.append(link);link.click();link.remove()
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
+function backupSummary(data){
+  const weeks=[data.week,...data.archives]
+  const count=rows=>weeks.reduce((n,w)=>n+rows(w).reduce((sum,r)=>sum+r.events.length,0),0)
+  const info={
+    'Household':data.name,
+    'Open cycle':range(data.week),
+    'Members':data.members.length,
+    'Library chores':data.chores.length,
+    'Archived cycles':data.archives.length,
+    'Chore completions':count(w=>w.rows)
+  }
+  for(const t of M.trackers()){
+    if(data[t.key])info[t.key==='health'?'Health records':'Exercise sessions']=count(w=>t.rows(w))
+  }
+  return info
+}
+function restorePreview(data){
+  const here=s.demo||s.setup?null:backupSummary(s)
+  const file=backupSummary(data)
+  const rows=Object.keys({...file,...here})
+  const warnings=[]
+  if(here){
+    if(s.name!==data.name)warnings.push('The household names differ.')
+    if(data.week.start<s.week.start)warnings.push('The backup opens on an earlier cycle.')
+    if(rows.some(k=>typeof here[k]==='number'&&here[k]>(file[k]??0)))warnings.push('Some totals are lower in the backup.')
+  }
+  return `<table class="backupCompare"><thead><tr><td></td>${here?'<th scope="col">This device</th>':''}<th scope="col">Backup</th></tr></thead>
+    <tbody>${rows.map(k=>`<tr><th scope="row">${k}</th>${here?`<td>${esc(here[k]??0)}</td>`:''}<td>${esc(file[k]??0)}</td></tr>`).join('')}</tbody></table>
+    ${warnings.length?`<p class="otherWarning"><strong>${warnings.join(' ')}</strong></p>`:''}
+    <p>Restoring replaces all Home Rhythm data on this device. You cannot undo this.</p>
+    ${here?button('backup',icon('save')+'Save current backup','text'):''}
+    <footer>${button('close','Cancel','outline')}${button('confirmRestore','Replace and restore','primary')}</footer>`
+}
 let imported
 $('#restore').onchange=e=>{
   const file=e.target.files[0]
@@ -620,9 +698,11 @@ $('#restore').onchange=e=>{
   const reader=new FileReader()
   reader.onload=()=>{
     try{
-      imported=DB.validate(JSON.parse(reader.result));M.roll(imported)
-      modal('Restore backup?',`<p>Replace everything on this device with the backup for <strong>${esc(imported.name)}</strong> containing ${M.events(imported).length} chore completions${M.trackers().filter(t=>imported[t.key]).map(t=>', '+t.records(imported).length+(t.key==='health'?' health completions':' exercise sessions')).join('')}? You cannot undo this.</p>
-        <footer>${button('close','Cancel','outline')}${button('confirmRestore','Replace and restore','primary')}</footer>`)
+      const data=DB.validate(JSON.parse(reader.result))
+      const preview=restorePreview(data)
+      M.roll(data)
+      imported=data
+      modal('Restore backup?',preview)
     }catch{imported=null;toast('Cannot restore that backup. Check the file and the device date.')}
   }
   reader.onerror=()=>toast('Could not read this file.')
@@ -631,7 +711,7 @@ $('#restore').onchange=e=>{
 function home(){
   resetRoutines()
   visibleOffset=null
-  page='board';query=category=period=who='';filter='all';historyMode='events';window.scrollTo(0,0)
+  page='board';query=category=period=who='';filter='all';historyMode='events';distributionPeriod='current';window.scrollTo(0,0)
 }
 function requestStorage(){
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})
@@ -762,7 +842,7 @@ document.addEventListener('change',e=>{
     $('#results').innerHTML=results()
   }
   if(['period','who','historyMode'].includes(el.id)){
-    if(el.id==='period')period=v
+    if(el.id==='period'){if(historyMode==='distribution')distributionPeriod=v;else period=v}
     if(el.id==='who')who=v
     if(el.id==='historyMode')historyMode=v
     historyLimit=60;render()

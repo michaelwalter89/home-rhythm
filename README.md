@@ -35,6 +35,15 @@ Tap **Next reset** on the board to choose a date. The reset happens at the start
 - On a chore with a set number of repetitions, choose **Adjust target** to change this cycle only. Extra ticks stay recorded. Use **Edit** to change the usual target. Intervals measured in weeks still mean seven days per week.
 - **History → Planning cycles** shows the active and archived boards with their original date ranges.
 
+## Chore distribution
+
+Open **History**, choose **Chores** if the tabs appear, then change **Completions** to **Chore distribution**. Tap a name to see the chores behind each total.
+
+- **Completed** credits each tick to whoever did it, including helpers. It uses the estimate saved with that tick. You can look at the current cycle, an archived cycle or all cycles together.
+- **Still planned** shows the remaining repetitions on the current board by allocation, including Unallocated. Daily targets follow the actual cycle length. Interval chores count the next occurrence currently on the board. Chores set aside in **Not this cycle** are listed separately as a total.
+- Each bar shows a share of its column total. For example, four five-minute jobs and one twenty-minute job have the same estimated time. Missing estimates count towards the number of chores only. Set **Minutes (optional)** when editing a chore to include its time in future estimates.
+- The figures describe recorded chores. They cannot capture actual time, difficulty, planning or unrecorded work. Exercise and Health stay separate.
+
 ## Exercise and Health
 
 In **Settings → Household**, turn on **Show Exercise** or **Show Health**, then tap **Save settings**. The two boards work independently. Both start off for new households. Existing Exercise settings stay in place. Hiding a board keeps its plans and history, including in backups.
@@ -62,13 +71,15 @@ Select **Hide from the shared board** in a plan to hide the card. Tap **Hidden p
 
 ## Updating a previous installation
 
-Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 9**. Keep the same browser profile and site address. Clearing site data can delete your board.
+Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 10**. Keep the same browser profile and site address. Clearing site data can delete your board.
 
-The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 9 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
+The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 10 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
 
 ## Your data
 
-The app saves your household and history in this browser's local storage database (IndexedDB). Other devices have separate boards. Use **Settings → Save backup** before changing devices or clearing browser data. Keep the JSON file private and out of this public repository. To move to another device, use **Restore backup**. Restoring replaces the board on that device.
+The app saves your household and history in this browser's local storage database (IndexedDB). Other devices have separate boards. Use **Settings → Save backup** before changing devices or clearing browser data. Keep the JSON file private and out of this public repository. To move to another device, use **Restore backup**. Before confirming, check the household name, cycle dates and record counts against the device. **Save current backup** downloads the existing household before you replace it. The preview shows the cycle in the file before any automatic rollover. Restoring replaces the board on that device.
+
+The page restricts scripts, connections and fonts to the same origin, allows bundled images and blocks form submissions. This does not encrypt the database or the exported file. Anyone with access to the browser profile or a backup can read the records.
 
 ## Publishing
 
