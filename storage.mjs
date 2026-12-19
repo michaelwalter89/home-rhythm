@@ -1,0 +1,96 @@
+import {clock,iso,date,plus,monday,columns} from './model.mjs'
+
+// A revision check and the data replacement share one serialised transaction.
+// Closed weeks are kept separately to avoid rewriting years of history on a tap.
+let db,revision=0
+export function open(){
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open('home-rhythm:'+new URL('.',location.href).pathname,1)
+    req.onupgradeneeded=()=>{
+      req.result.createObjectStore('home')
+      req.result.createObjectStore('weeks',{keyPath:'start'})
+    }
+    req.onerror=()=>reject(req.error)
+    req.onsuccess=()=>{db=req.result;resolve()}
+  })
+}
+export function read(){
+  return new Promise((resolve,reject)=>{
+    const t=db.transaction(['home','weeks'])
+    const meta=t.objectStore('home').get('current'),history=t.objectStore('weeks').getAll()
+    t.onabort=()=>reject(t.error)
+    t.oncomplete=()=>{
+      const data=meta.result
+      revision=data?data.rev:0
+      resolve(data?{...data.home,archives:history.result.reverse()}:null)
+    }
+  })
+}
+export function save(s,all=false){
+  const {archives,...home}=s
+  return new Promise((resolve,reject)=>{
+    const t=db.transaction(['home','weeks'],'readwrite')
+    const h=t.objectStore('home'),weeks=t.objectStore('weeks'),check=h.get('rev')
+    let conflict=false
+    t.onabort=()=>reject(conflict?Error('Another tab saved changes. Reload before continuing.'):t.error)
+    t.oncomplete=()=>{revision++;resolve()}
+    check.onsuccess=()=>{
+      if((check.result||0)!==revision){conflict=true;t.abort();return}
+      h.put(revision+1,'rev')
+      h.put({rev:revision+1,home},'current')
+      if(all){weeks.clear();for(const w of archives)weeks.put(w)}
+    }
+  })
+}
+export function validate(s){
+  function check(x){if(!x)throw Error('This is not a valid Home Rhythm backup. No data was changed.')}
+  const str=x=>typeof x==='string'
+  const day=x=>str(x)&&/^\d{4}-\d\d-\d\d$/.test(x)&&iso(date(x))===x
+  const validID=x=>str(x)&&/^[a-zA-Z0-9-]+$/.test(x)&&!(x in {})&&!['pool','other','later'].includes(x)
+  function unique(list){
+    check(Array.isArray(list)&&list.every(a=>validID(a.id))&&new Set(list.map(a=>a.id)).size===list.length)
+  }
+  check(s&&s.format===1&&!s.demo&&!s.setup&&str(s.name)&&s.name.trim()&&str(s.zone)&&Array.isArray(s.archives))
+  clock(s.zone)
+  unique(s.members);unique(s.chores)
+  check(s.members.some(p=>p.active))
+  for(const p of s.members)check(str(p.name)&&p.name.trim()&&Number.isInteger(p.colour)&&p.colour>=0&&p.colour<8&&typeof p.active==='boolean')
+  const owners=['pool','other','later',...s.members.map(p=>p.id)]
+  const ids=new Set(s.chores.map(c=>c.id))
+  function rule(c){
+    check(ids.has(c.id)&&str(c.name)&&c.name.trim()&&str(c.category)&&['once','daily','weekly','interval'].includes(c.kind)
+       &&['day','week','month'].includes(c.unit)&&Number.isInteger(c.n)&&c.n>0&&c.n<=999
+       &&(c.minutes===null||Number.isInteger(c.minutes)&&c.minutes>=0))
+  }
+  for(const c of s.chores){
+    rule(c)
+    check(day(c.due)&&day(c.created)&&owners.includes(c.owner)&&str(c.description)&&str(c.notes)&&['active','inactive','archived'].includes(c.status))
+  }
+  const seen=new Set()
+  let start=s.week.start
+  for(const w of [s.week,...s.archives]){
+    check(day(w.start)&&w.start===start&&monday(start)===start&&start>='1900-01-01'&&typeof w.activity==='boolean')
+    unique(w.rows)
+    for(const r of w.rows){
+      rule(r)
+      check(owners.includes(r.owner)&&(!r.laterOn||day(r.laterOn)))
+      if(r.deferred)check(day(r.deferred.date)&&['Unfinished','Deliberate'].includes(r.deferred.reason)&&Number.isInteger(r.deferred.outstanding))
+      unique(r.events)
+      const marked=new Set()
+      for(const e of r.events){
+        check(!seen.has(e.id)&&str(e.when)&&/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/.test(e.when)&&day(e.when.slice(0,10))&&monday(e.when.slice(0,10))===start)
+        check(owners.includes(e.by)&&!['pool','later'].includes(e.by)&&str(e.helper)&&str(e.who)&&str(e.ownerName)&&str(e.zone))
+        rule(e.rule);check(e.rule.id===r.id)
+        seen.add(e.id);marked.add(e.when.slice(0,10))
+      }
+      if(r.kind==='daily')check(marked.size===r.events.length)
+      if(r.kind==='weekly'){
+        check(r.events.every(e=>Number.isInteger(e.slot)&&e.slot>=0&&e.slot<Math.max(r.n,r.events.length)))
+        check(new Set(r.events.map(e=>e.slot)).size===r.events.length)
+      }
+    }
+    start=plus(start,-7)
+  }
+  check(s.week.rows.every(r=>columns(s).includes(r.owner)))
+  return s
+}

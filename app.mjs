@@ -1,0 +1,623 @@
+import * as M from './model.mjs'
+import * as DB from './storage.mjs'
+import {categories} from './library.mjs'
+import {icon} from './icons.mjs'
+const $=(q,base=document)=>base.querySelector(q), $$=(q,base=document)=>Array.from(base.querySelectorAll(q))
+const app=$('#app'),overlay=$('#overlay'),notice=$('#notice')
+const esc=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const button=(act,body,cls='',title='',extra='')=>`<button type="button" data-act="${esc(act)}" class="${cls}" ${title?'aria-label="'+esc(title)+'" title="'+esc(title)+'"':''} ${extra}>${body}</button>`
+const options=(pairs,value)=>pairs.map(([v,l])=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(l)}</option>`).join('')
+const field=(name,label,value='',extra='')=>`<label>${label}<input name="${name}" value="${esc(value)}" ${extra}></label>`
+const select=(name,label,pairs,value,extra='')=>`<label>${label}<select name="${name}" ${extra}>${options(pairs,value)}</select></label>`
+const fmt=(d,year=false)=>d?M.date(d).toLocaleDateString('en-AU',{timeZone:'UTC',day:'numeric',month:'short',...(year?{year:'numeric'}:{})}):'None'
+function range(w){
+  const d=w.start,end=M.plus(d,6)
+  return (d.slice(0,7)===end.slice(0,7)?String(+d.slice(8)):fmt(d,d.slice(0,4)!==end.slice(0,4)))+' – '+fmt(end,true)
+}
+const colours=['Sage','Blue','Terracotta','Lavender','Honey','Rose','Teal','Stone']
+const nav={board:'Weekly board',library:'Chore library',history:'History',settings:'Settings'}
+let s,page='board',busy=false,undo=null,timer,backFocus,installPrompt,offline=false
+let query='',filter='all',category='',who='',period='',historyMode='events',historyLimit=60
+const get=id=>M.chore(s,id),current=id=>M.row(s.week,id),label=id=>M.label(s,id)
+const people=()=>M.active(s).map(m=>[m.id,m.name])
+const group=id=>M.person(s,id)?'c'+M.person(s,id).colour:id
+const badge=id=>`<span class="badge ${group(id)}">${M.person(s,id)?esc(Array.from(label(id))[0].toUpperCase()):icon(id,19)}</span>`
+const heading=(title,actions='',subtitle='')=>`<div class="heading"><div><h1>${esc(title)}</h1>${subtitle}</div><div class="actions">${actions}</div></div>`
+const addButton=()=>button('add',icon('plus')+'Add chore','primary')
+const submit=title=>`<button type="submit" class="primary">${title}</button>`
+const closeButton=()=>button('close',icon('close'),'round','Close')
+function modal(title,content){
+  notice.hidden=true
+  if(overlay.hidden)backFocus=document.activeElement
+  overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"><header><h2 id="dialog-title">${esc(title)}</h2>${closeButton()}</header>${content}</section>`
+  overlay.hidden=false;app.setAttribute('inert','');document.body.classList.add('locked')
+  $('section',overlay).focus()
+}
+function close(){
+  overlay.hidden=true;overlay.innerHTML='';app.removeAttribute('inert');document.body.classList.remove('locked')
+  if(backFocus&&backFocus.isConnected)backFocus.focus({preventScroll:true})
+}
+function toast(message,controls=''){
+  clearTimeout(timer);notice.hidden=false;notice.innerHTML=`<span>${esc(message)}</span>${controls}`
+  timer=setTimeout(()=>notice.hidden=true,controls?8000:4500)
+}
+const error=e=>toast(e.message||'Could not save. Check free space on this device.')
+function fatal(e){
+  close()
+  app.innerHTML=`<main><h1>Home Rhythm</h1><p>${esc(e.message||e)}</p><p>Check the device clock and allow site storage, then reload.</p>${button('reload','Reload','primary')} ${s&&!s.demo&&!s.setup?button('backup','Save backup','outline'):''}</main>`
+}
+function capture(all=false){
+  return {...M.copy({...s,archives:[]}),archives:all?M.copy(s.archives):s.archives}
+}
+async function commit(fn,message='',opts={}){
+  if(busy)return
+  busy=true
+  const previous=capture(opts.all)
+  try{
+    if(!s.demo&&M.monday(M.today(s))!==s.week.start){
+      s.archives=s.archives.slice()
+      M.roll(s)
+      await DB.save(s,true);undo=null;close();render()
+      toast('A new week has started. Please make your change again.');return
+    }
+    fn()
+    if(!s.setup&&opts.activity!==false)s.week.activity=true
+    if(!s.setup)M.sync(s)
+    if(!s.demo)await DB.save(s,!!opts.all)
+    undo=opts.undo?{data:previous,all:opts.all}:null
+    close();render()
+    if(message)toast(message,(opts.edit?button(opts.edit,'Edit'):'')+(undo?button('undo',icon('undo',17)+'Undo'):''))
+    else notice.hidden=true
+  }catch(e){
+    s=previous
+    if(/Another tab|device date/.test(e.message))fatal(e)
+    else error(e)
+  }finally{busy=false}
+}
+function render(reset=false){
+  const opened=$$("details[data-cat][open]").map(el=>el.dataset.cat),scroll=window.scrollY
+  const board=$('.board'),left=board?board.scrollLeft:0,top=board?board.scrollTop:0
+  const logo=`<div class="brand"><img src="./mark.svg" alt="">Home Rhythm</div>`
+  app.classList.toggle('showBoard',!s.setup&&page==='board')
+  if(s.setup){
+    app.innerHTML=`<header class="top">${logo}${button('restore',icon('restore')+'Restore backup','quiet')}</header>${setup()}`
+  }else{
+    const tabs=Object.entries(nav).map(([id,name])=>button('page:'+id,icon(id)+`<span>${name}</span>`,page===id?'selected':'','',page===id?'aria-current="page"':'')).join('')
+    const banner=s.demo?`<aside class="welcome"><div>${icon('leaf',23)}<div><strong>Try the example board</strong><span>Set up your home to start saving your own chores.</span></div></div><div>${button('restore','Restore backup','quiet')}${button('start','Set up my home','setup-btn')}</div></aside>`:''
+    app.innerHTML=`<header class="top">${logo}<nav>${tabs}</nav>${button('page:settings',icon('home',18)+`<span>${esc(s.name)}</span>`,'house')}</header>
+      <main class="${page}Page">${banner}${({board:weekly,library,history:historyPage,settings})[page]()}</main>`
+  }
+  if($('.board')&&!reset){$('.board').scrollLeft=left;$('.board').scrollTop=top}
+  if(s.setup===2&&opened.length){for(const el of $$("details[data-cat]"))el.open=opened.includes(el.dataset.cat);window.scrollTo(0,scroll)}
+  if(reset)window.scrollTo(0,0)
+}
+function weekly(){
+  const tools=button('undo',icon('undo'),'outline round','Undo last change',undo?'':'disabled')+addButton()
+  const title=heading('This week',tools,`<span class="dates">${icon('calendar',18)}${range(s.week)}</span>`)
+  const lanes=M.columns(s).map(id=>{
+    const rows=s.week.rows.filter(r=>r.owner===id)
+    return `<section class="lane ${group(id)}" data-lane="${id}" aria-label="${esc(label(id))}">
+      <div class="lanehead">${badge(id)}<h2>${esc(label(id))}</h2><span>${rows.length}</span></div>
+      <div class="stack">${rows.map(card).join('')}${!rows.length?button('empty:'+id,icon('plus',17)+(id==='pool'?'Add chore':'Move a chore here'),'empty'):''}</div></section>`
+  }).join('')
+  return title+`<div class="board" aria-label="Weekly chores">${lanes}</div>`+
+    (!s.week.rows.length?`<p class="hint">Nothing due this week. ${button('page:library','Browse the chore library','text')}</p>`:'')
+}
+function indicator(r,e,key,caption='',highlight=false,disabled=false){
+  const name=e?e.helper||label(e.by):''
+  const title=(e?'Edit completion by '+name:'Record completion')+' · '+r.name+(caption?' · '+caption:'')
+  const checked=e?`<span class="check marked ${group(e.by)}">${icon('tick',16)}</span>`:`<span class="check">${esc(caption)}</span>`
+  return button(e?'editEvent:'+e.id:'log:'+r.id+':'+key,checked,'indicator '+(highlight?'today':''),title,disabled?'disabled':'')
+}
+function checksFor(r){
+  const today=M.today(s),daily=r.kind==='daily',multiple=r.kind==='weekly'
+  let checks=''
+  if(daily){
+    checks=M.days(s.week.start).map((d,i)=>indicator(r,r.events.find(e=>e.when.startsWith(d)),d,['M','Tu','W','Th','F','Sa','Su'][i],d===today,d>today)).join('')
+  }else if(multiple){
+    const n=Math.max(r.n,r.events.length)
+    for(let i=0;i<n;i++)checks+=indicator(r,r.events.find(e=>e.slot===i),String(i),String(i+1))
+    checks+=button('log:'+r.id+':now',icon('plus',17),'extra','Add another occurrence of '+r.name)
+  }
+  return checks
+}
+function card(r){
+  const done=M.finished(r),count=M.streak(s,r.id),daily=r.kind==='daily'
+  const multiple=daily||r.kind==='weekly'
+  const time=s.showTime&&r.minutes?`<span>${icon('time',14)}${r.minutes} min</span>`:''
+  const checks=checksFor(r)
+  const defer=count?`<span>${icon('later',14)}Deferred ${count===1?'once':count===2?'twice':count+' weeks'}</span>`:''
+  const repeat=multiple?`<span>${daily?'Daily':r.n+'× a week'}</span>`:''
+  const sub=[repeat,time,defer,r.again?'Due '+fmt(M.due(s,get(r.id))):''].filter(Boolean).join('')
+  return `<article data-id="${r.id}" class="card ${done?'done':''} ${multiple?'multi':''}">
+    <div class="line">${multiple?'':indicator(r,done?r.events[r.events.length-1]:null,'now')}
+    ${button('detail:'+r.id,`<strong>${esc(r.name)}</strong>${sub?'<small>'+sub+'</small>':''}`,'cardname')}
+    ${button('move:'+r.id,icon('grip',21),'grip','Move '+r.name)}</div>
+    ${multiple?`<div class="checks ${daily?'daily':''}">${checks}</div>`:''}
+  </article>`
+}
+function chooser(r){
+  const peers=s.week.rows.filter(a=>a.owner===r.owner),i=peers.indexOf(r)
+  modal('Move '+r.name,`<div class="choices">${M.columns(s).map(id=>button('place:'+r.id+':'+id,badge(id)+esc(label(id))+(r.owner===id?icon('tick'):''),'choice')).join('')}</div>
+    <div class="actions">${button('shift:'+r.id+':-1',icon('up')+'Move up','outline','',i?'':'disabled')}${button('shift:'+r.id+':1',icon('down')+'Move down','outline','',i<peers.length-1?'':'disabled')}</div>`)
+}
+function place(id,owner,before){
+  const r=current(id)
+  if(!r)return
+  const msg=r.owner===owner?'Order updated':'Moved to '+label(owner)
+  return commit(()=>M.move(s,id,owner,before),msg,{undo:true})
+}
+
+
+const eventBy=id=>M.events(s).find(x=>x.event.id===id)
+function log(r,key){
+  const now=M.clock(s.zone),when=r.kind==='daily'?key+now.slice(10):now,slot=Number(key)
+  if(!M.active(s).some(m=>m.id===r.owner))return completion(r,when,null,s.week,slot)
+  const opts={undo:true}
+  return commit(()=>{
+    const e=M.record(s,s.week,r,{by:r.owner,when,slot})
+    opts.edit='editEvent:'+e.id
+  },'Completed by '+label(r.owner),opts)
+}
+function completion(r,when,e,w=s.week,slot){
+  const by=e?e.by:r.owner
+  const choices=people()
+  if(e&&M.person(s,e.by)&&!M.person(s,e.by).active)choices.push([e.by,label(e.by)+' (inactive)'])
+  const dateMax=[M.plus(w.start,6),M.today(s)].sort()[0]
+  modal(r.name,`<form id="completion" data-slot="${slot}" data-id="${r.id}" data-event="${e?e.id:''}">
+    <fieldset><legend>Who completed it?</legend><div class="people">${[...choices,['other','Other']].map(([id,name])=>
+      `<label><input type="radio" name="by" value="${id}" ${id===by?'checked':''} required><span>${badge(id)}${esc(name)}</span></label>`).join('')}</div></fieldset>
+    <div id="helper" ${by!=='other'?'hidden':''}>${field('helper','Helper’s name (optional)',e?e.helper:'','maxlength="80"')}</div>
+    <div class="two">${field('date','Date',when.slice(0,10),`type="date" required min="${w.start}" max="${dateMax}"`)}${field('time','Time',when.slice(11),'type="time" required')}</div>
+    <small>${esc(e?e.zone:s.zone)} · Responsible at ${e?'completion':'present'} · ${esc(e?e.ownerName:label(r.owner))}</small>
+    <footer>${e?button('remove:'+e.id,'Remove record','danger'):''}${submit(e?'Save changes':'Mark complete')}</footer>
+  </form>`)
+}
+function saveCompletion(f,data){
+  const old=f.dataset.event&&eventBy(f.dataset.event)
+  const w=old?old.w:s.week,r=old?old.r:current(f.dataset.id)
+  return commit(()=>M.record(s,w,r,{by:data.by,helper:data.helper,when:data.date+'T'+data.time,id:f.dataset.event,slot:Number(f.dataset.slot)}),old?'Completion updated':'Completed by '+(data.helper&&data.by==='other'?data.helper:label(data.by)),{undo:true,all:w!==s.week,activity:w===s.week})
+}
+function nextDue(c){
+  const r=current(c.id)
+  if(c.status!=='active')return 'Paused'
+  if(c.kind==='daily'||c.kind==='weekly'){
+    if(r&&M.finished(r))return fmt(M.plus(s.week.start,7),true)
+    if(!r)return fmt(c.due,true)
+    if(c.kind==='weekly')return 'This week'
+    return fmt(M.days(s.week.start).find(d=>!r.events.some(e=>e.when.startsWith(d))),true)
+  }
+  const d=M.due(s,c)
+  return d?fmt(d,true):'Complete'
+}
+function activityLine({event:e}){
+  const name=e.helper||label(e.by)
+  return button('editEvent:'+e.id,badge(e.by)+`<div><strong>${esc(e.rule.name)}</strong>
+    <small>${esc(name)} · ${fmt(e.when.slice(0,10),true)}, ${esc(e.when.slice(11))}${e.rule.minutes?' · '+e.rule.minutes+' min':''}</small>
+    <small>${esc(M.freq(e.rule))} · Assigned to ${esc(e.ownerName)}</small></div>`+icon('edit',17),'item')
+}
+function deferrals(id){
+  const results=[]
+  for(const w of s.archives)for(const r of w.rows)if((!id||id===r.id)&&r.deferred)results.push({w,r})
+  return results
+}
+function defLine({r}){
+  return button('detail:'+r.id,badge('later')+`<div><strong>${esc(r.name)}</strong><small>${fmt(r.deferred.date,true)} · ${r.deferred.reason}</small>
+    <small>${esc(M.freq(r))} · ${r.events.length} complete · ${r.deferred.outstanding} outstanding</small></div>`,'item')
+}
+function detail(c){
+  const r=current(c.id),history=M.events(s,c.id),defs=deferrals(c.id)
+  const details=[['Category',c.category],['Frequency',M.freq(c)],['Time per occurrence',c.minutes?c.minutes+' min':'Unspecified'],
+    ['Responsible',r?label(r.owner):'Off the board'],['Default',label(c.owner)],['Last completed',fmt(M.latest(s,c.id),true)],
+    ['Next due',nextDue(c)],['Created',fmt(c.created,true)],['Status',statusText(c)]]
+  const info=details.map(([key,val])=>`<dt>${key}</dt><dd>${esc(val)}</dd>`).join('')
+  modal(c.name,`<div class="actions">${button('edit:'+c.id,icon('edit')+'Edit','primary')}
+    ${r?button('move:'+c.id,icon('move')+'Move','outline'):c.kind==='once'&&history.length?'':button('bring:'+c.id,'Bring forward','outline')}
+    ${button('duplicate:'+c.id,'Duplicate','outline')}</div>
+    ${c.description?`<p class="notes">${esc(c.description)}</p>`:''}
+    ${r&&['daily','weekly'].includes(r.kind)?'<h3>This week</h3><div class="checks expanded">'+checksFor(r)+'</div>':''}
+    <dl>${info}</dl>${r&&r.kind!==c.kind?'<p>New frequency starts next Monday.</p>':''}
+    <h3>Notes</h3><p class="notes">${esc(c.notes||'No notes yet.')}</p>
+    <details open><summary>Completions (${history.length})</summary>${history.slice(0,10).map(activityLine).join('')||'<p>No completions recorded.</p>'}
+      ${history.length>10?`<details><summary>Earlier completions</summary>${history.slice(10).map(activityLine).join('')}</details>`:''}</details>
+    <details><summary>Deferrals (${defs.length}) · ${M.streak(s,c.id)} consecutive</summary>${defs.map(defLine).join('')||'<p>No deferrals recorded.</p>'}</details>
+    <footer>${c.status!=='archived'?button('status:'+c.id+':archived','Archive','quiet'):''}
+    ${button('status:'+c.id+':'+(c.status==='active'?'inactive':'active'),c.status==='active'?'Deactivate':'Activate','outline')}</footer>`)
+}
+const statusText=c=>c.status==='active'&&c.kind==='once'&&M.latest(s,c.id)?'Completed':c.status[0].toUpperCase()+c.status.slice(1)
+function editor(source,duplicate=false,placeIn=''){
+  const d=M.today(s)
+  const c=source?{...source}:{name:'',category:'General',kind:'interval',n:1,unit:'week',minutes:null,due:d,owner:'pool',status:'active',description:'',notes:''}
+  if(duplicate){c.name+=' (copy)';c.status='active';c.due=d}
+  if(s.setup)c.status='active'
+  modal(!source?'Add chore':duplicate?'Duplicate chore':'Edit chore',`<form id="editor" data-place="${esc(placeIn)}" data-id="${source&&!duplicate?source.id:''}">
+    ${field('name','Chore name',c.name,'required maxlength="120"')}
+    ${field('category','Category',c.category,'list="categories" required maxlength="90"')}
+    <datalist id="categories">${options(allCategories().map(x=>[x,x]))}</datalist>
+    ${select('kind','Frequency',[['daily','Daily'],['weekly','Times per week'],['interval','Every few days, weeks or months'],['once','One-off']],c.kind)}
+    <div id="repeat" class="two">${field('n','Every',c.n,'type="number" min="1" max="999" required')}
+    ${select('unit','Unit',[['day','Days'],['week','Weeks'],['month','Months']],c.unit)}</div>
+    <div class="two">${field('due','Initial due date',c.due,'type="date" min="1900-01-01" max="9999-12-31" required')}
+    ${field('minutes','Minutes (optional)',c.minutes,'type="number" min="1" max="10080"')}</div>
+    ${select('owner','Default responsibility',[['pool','Unallocated'],...people(),['other','Other']],c.owner)}
+    ${source&&!duplicate&&current(source.id)?'<small>A new default applies from next Monday. Use Move to change this week’s allocation. Changing frequency type after a completion also takes effect next week.</small>':''}
+    ${s.setup?'':select('status','Status',[['active','Active'],['inactive','Inactive'],['archived','Archived']],c.status)}
+    <details ${c.notes||c.description?'open':''}><summary>Description and notes</summary>
+    <label>Description<textarea name="description" rows="2">${esc(c.description)}</textarea></label>
+    <label>Notes<textarea name="notes" rows="3">${esc(c.notes)}</textarea></label></details>
+    <footer>${submit(!source||duplicate?'Add chore':'Save chore')}</footer></form>`)
+  repeatFields()
+}
+function repeatFields(){
+  const f=$('#editor'),kind=f.elements.kind.value
+  $('#repeat').hidden=!['weekly','interval'].includes(kind)
+  f.elements.n.disabled=$('#repeat').hidden
+  f.elements.unit.parentElement.hidden=kind!=='interval'
+  f.elements.n.parentElement.firstChild.textContent=kind==='weekly'?'Times per week':'Every'
+}
+function saveChore(f,d){
+  const c=get(f.dataset.id)
+  if(!d.name.trim()||!d.category.trim())return toast('Enter a name and category.')
+  const next={...d,name:d.name.trim(),category:d.category.trim(),status:d.status||'active',minutes:+d.minutes||null,n:+d.n||1}
+  return commit(()=>{
+    if(c)Object.assign(c,next)
+    else {
+      const newChore={...next,id:M.uid(),created:M.today(s)}
+      s.chores.unshift(newChore)
+      if(f.dataset.place&&!s.setup){
+        M.sync(s)
+        if(current(newChore.id))M.move(s,newChore.id,f.dataset.place)
+      }
+    }
+  },c?'Chore saved':'Chore added',{undo:!s.setup})
+}
+function allCategories(){return [...new Set([...categories,'General',...s.chores.map(c=>c.category)])]}
+function library(){
+  return heading('Chore library',addButton())+`<div class="filters">
+    <label class="search">${icon('search')}<input id="query" type="search" aria-label="Search chores" placeholder="Search chores" value="${esc(query)}"></label>
+    <select id="filter" aria-label="Filter by status">${options([['all','All statuses'],['active','Active'],['inactive','Inactive'],['archived','Archived'],['due','On the board'],['completed','Completed one-offs']],filter)}</select>
+    <select id="category" aria-label="Filter by category">${options([['','All categories'],...allCategories().map(x=>[x,x])],category)}</select></div>
+    <div id="results">${results()}</div>`
+}
+function results(){
+  const list=s.chores.filter(c=>(!category||category===c.category)&&
+    (filter==='all'||filter==='due'&&current(c.id)||filter===c.status||filter==='completed'&&statusText(c)==='Completed')&&
+    (c.name+' '+c.category+' '+c.notes+' '+c.description).toLowerCase().includes(query.trim().toLowerCase()))
+  const groups=[...new Set(list.map(c=>c.category))]
+  return groups.map(cat=>`<section class="panel"><h2>${esc(cat)}</h2>${list.filter(c=>c.category===cat).map(c=>`<div class="librow">
+    ${button('detail:'+c.id,`<div><strong>${esc(c.name)}</strong><small>${M.freq(c)}${c.minutes?' · '+c.minutes+' min':''} · ${statusText(c)}${c.status==='active'&&statusText(c)!=='Completed'?' · Due '+esc(nextDue(c)):''}</small></div>`,'item')}
+    ${button('edit:'+c.id,icon('edit',18),'round','Edit '+c.name)}
+    ${button('status:'+c.id+':'+(c.status==='active'?'inactive':'active'),`<span></span>`,'switch '+(c.status==='active'?'on':''),(c.status==='active'?'Deactivate ':'Activate ')+c.name,'role="switch" aria-checked="'+(c.status==='active')+'"')}</div>`).join('')}</section>`).join('')||'<p>No matching chores.</p>'
+}
+function historyPage(){
+  const weeks=[s.week,...s.archives]
+  const controls=`<div class="filters"><select id="historyMode" aria-label="History view">${options([['events','Completions'],['deferrals','Deferrals'],['weeks','Weekly boards']],historyMode)}</select>
+  <select id="period" aria-label="Week">${options([['','All weeks'],...weeks.map(w=>[w.start,range(w)+(!w.activity?' · No activity':'')])],period)}</select>
+  ${historyMode==='events'?`<select id="who" aria-label="Completed by">${options([['','Everyone'],...s.members.map(m=>[m.id,m.name+(m.active?'':' (inactive)')]),['other','Other']],who)}</select>`:''}</div>`
+  const match=w=>!period||w.start===period
+  let content
+  if(historyMode==='weeks'){
+    content=weeks.filter(match).map(w=>`<details class="panel" ${period||w===s.week?'open':''}><summary>${range(w)} · ${!w.activity?'No recorded activity':w===s.week?'Current':'Archived'}</summary>
+      ${w.rows.map(r=>`<div class="item"><div><strong>${esc(r.name)}</strong><small>${esc(label(r.owner))} · ${M.freq(r)}${r.minutes?' · '+r.minutes+' min':''}</small>
+      <small>${r.events.length} recorded of ${M.target(r)}${r.deferred?' · '+r.deferred.reason+' · '+r.deferred.outstanding+' outstanding':r.retired?' · Paused':''}</small></div></div>`).join('')||'<p>No chores due.</p>'}
+      </details>`).join('')
+  }else{
+    const records=historyMode==='events'?M.events(s).filter(x=>match(x.w)&&(!who||x.event.by===who)):deferrals().filter(x=>match(x.w))
+    content=`<section class="panel">${records.slice(0,historyLimit).map(historyMode==='events'?activityLine:defLine).join('')||'<p>No matching records.</p>'}
+      ${records.length>historyLimit?button('more','Show more','outline'):''}</section>`
+  }
+  return heading('History')+controls+content
+}
+
+function setup(){
+  if(s.setup===1)return `<main class="onboard"><p class="eyebrow">Step 1 of 2</p><h1>Who’s at home?</h1>
+    <p>Give your household a name and add the people who share this board. You can make changes later.</p>
+    <form id="family" class="panel">${field('name','Household name',s.name,'required maxlength="60" placeholder="Our home"')}
+    <h3>Household members</h3><div id="members">${(s.members.length?s.members:[{name:'',colour:0,id:M.uid()}]).map(memberInputs).join('')}</div>
+    ${button('newPerson',icon('plus')+'Add another person','text')}
+    <footer>${submit('Choose chores')}</footer></form></main>`
+  const selected=s.chores.filter(c=>c.status==='active').length
+  return `<main class="onboard"><p class="eyebrow">Step 2 of 2</p><h1>Choose your chores</h1>
+    <p>Pick a whole category or just the chores you need. Tap a name to adjust the frequency, minutes or default responsibility.</p>
+    <div class="setupbar">${button('back','Back','quiet')}${addButton()}${button('finish','Open board ('+selected+')','primary')}</div>
+    ${allCategories().map(cat=>{
+      const items=s.chores.filter(c=>c.category===cat)
+      if(!items.length)return ''
+      const count=items.filter(c=>c.status==='active').length
+      return `<details class="panel" data-cat="${esc(cat)}"><summary>${esc(cat)} <small>${count} / ${items.length}</small></summary>
+      ${button('bulk:'+items[0].id,count===items.length?'Clear category':'Select category','text')}
+      ${items.map(c=>`<div class="librow"><label class="tickbox"><input type="checkbox" data-pick="${c.id}" aria-label="Select ${esc(c.name)}" ${c.status==='active'?'checked':''}></label>
+      ${button('edit:'+c.id,`<div><strong>${esc(c.name)}</strong><small>${M.freq(c)}${c.minutes?' · '+c.minutes+' min':''}</small></div>`+icon('edit',17),'item')}</div>`).join('')}</details>`
+    }).join('')}</main>`
+}
+function memberInputs(m){
+  return `<div class="member" data-member="${m.id}"><input name="person" aria-label="Person’s name" required maxlength="40" placeholder="First name" value="${esc(m.name)}">
+    <select aria-label="Colour" name="colour" class="tint c${m.colour}">${options(colours.map((c,i)=>[i,c]),m.colour)}</select>${button('dropPerson',icon('close'),'round','Remove person')}</div>`
+}
+function family(f,data){
+  const members=$$('.member',f).map(a=>({id:a.dataset.member,name:$('input',a).value.trim(),colour:+$('select',a).value,active:true}))
+  if(!data.name.trim()||!members.length||members.some(p=>!p.name))return toast('Please enter a household name and at least one person.')
+  if(new Set(members.map(p=>p.name.toLowerCase())).size!==members.length)return toast('Use distinct names to tell people apart.')
+  return commit(()=>{
+    s.name=data.name.trim();s.members=members;s.setup=2
+    for(const c of s.chores)if(!M.columns(s).includes(c.owner))c.owner='pool'
+    window.scrollTo(0,0)
+  })
+}
+function settings(){
+  const zones=Intl.supportedValuesOf?Intl.supportedValuesOf('timeZone'):['Australia/Melbourne','Australia/Sydney','Australia/Perth','Australia/Brisbane','Australia/Adelaide','Australia/Darwin','Australia/Hobart','Pacific/Auckland']
+  return heading('Settings')+`<div class="settingsGrid"><div><section class="panel"><h2>Household</h2>
+    <form id="prefs">${field('name','Household name',s.name,'required maxlength="60"')}
+      ${field('zone','Time zone',s.zone,'required list="zones"')}<datalist id="zones">${options([...zones,'UTC'].map(z=>[z,z]))}</datalist>
+      <small>Each new week begins at midnight on Monday in this time zone.</small>
+      <label class="inline"><input type="checkbox" name="showTime" ${s.showTime?'checked':''}>Show minutes on cards</label>
+      ${submit('Save settings')}</form></section>
+    <section class="panel"><h2>People</h2>${s.members.map((m,i)=>`<div class="librow">
+      ${button('person:'+m.id,badge(m.id)+esc(m.name)+(m.active?'':' (inactive)')+icon('edit',16),'item')}
+      ${button('order:'+m.id+':-1',icon('up'),'round','Move '+m.name+' up',i?'':'disabled')}
+      ${button('order:'+m.id+':1',icon('down'),'round','Move '+m.name+' down',i<s.members.length-1?'':'disabled')}</div>`).join('')}
+      ${button('person',icon('plus')+'Add person','text')}</section></div>
+    <div><section class="panel"><h2>Data and backups</h2>
+      <p>${s.demo?'This example resets on reload. Set up your home to save changes.':'Your household lives in this browser on this device. Clearing site data, losing the tablet or changing web addresses can leave you without your records.'}</p>
+      <p>Save a backup regularly and keep it somewhere private. Restoring replaces all current data.</p>
+      <div class="actions">${s.demo?'':button('backup',icon('save')+'Save backup','primary')}${button('restore',icon('restore')+'Restore backup','outline')}</div>
+    </section><section class="panel"><h2>Using Home Rhythm</h2>
+      <p id="cacheState">${offline?'Offline files are ready.':'Offline files not confirmed. Keep this page open while online.'}</p>
+      <p>On an Android tablet, open the browser menu and choose Install and create shortcut, Add to Home screen or Install app. Landscape gives you the most room.</p>
+      ${installPrompt?button('install','Install app','primary'):''}
+      <p>Drag the six dots to move a card, or tap them to pick a column. Tap a tick to correct a record. A named person’s tick saves straight away. Use Edit to change who did it.</p>
+      <p>Move a chore to Not this week to defer it. Only weeks with recorded changes count towards deferrals. Opening the board alone leaves a week unrecorded.</p>
+    </section></div></div>`
+}
+function editMember(m){
+  const id=m?m.id:'',colour=m?m.colour:s.members.length%8
+  modal(m?'Edit person':'Add person',`<form id="person" data-id="${id}">
+    ${field('name','Name',m?m.name:'','required maxlength="40"')}
+    ${select('colour','Colour',colours.map((c,i)=>[i,c]),colour,'class="tint c'+colour+'"')}
+    ${m?`<label class="inline"><input name="active" type="checkbox" ${m.active?'checked':''}>Active member</label><small>Deactivation keeps history and returns this person’s allocation to Unallocated.</small>`:''}
+    <footer>${submit('Save person')}</footer></form>`)
+}
+function savePerson(f,d){
+  const m=M.person(s,f.dataset.id),active=!m||!!d.active,name=d.name.trim()
+  if(!active&&!M.active(s).some(p=>p!==m))return toast('Keep at least one person active.')
+  if(!name||s.members.some(p=>p!==m&&p.name.toLowerCase()===name.toLowerCase()))return toast('Use a distinct name for each person.')
+  return commit(()=>{
+    const updated={name,active,colour:+d.colour}
+    if(m)Object.assign(m,updated)
+    else s.members.push({id:M.uid(),...updated})
+  },'Person saved',{undo:true,activity:false})
+}
+function savePrefs(d){
+  try{M.clock(d.zone.trim())}catch{return toast('Choose a valid time zone such as Australia/Melbourne.')}
+  if(!d.name.trim())return toast('Enter a household name.')
+  const next=M.monday(M.clock(d.zone.trim()).slice(0,10))
+  if(next<s.week.start)return toast('This zone is still in the previous week. Change it after Monday begins there.')
+  return commit(()=>{
+    s.name=d.name.trim();s.zone=d.zone.trim();s.showTime=!!d.showTime
+    M.roll(s)
+  },'Settings saved',{all:next!==s.week.start,activity:false})
+}
+function backup(){
+  const link=document.createElement('a')
+  link.download='Home-Rhythm-'+M.today(s)+'.json'
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}))
+  document.body.append(link);link.click();link.remove()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+let imported
+$('#restore').onchange=e=>{
+  const file=e.target.files[0]
+  if(!file)return
+  const reader=new FileReader()
+  reader.onload=()=>{
+    try{
+      imported=DB.validate(JSON.parse(reader.result));M.roll(imported)
+      modal('Restore backup?',`<p>Replace everything on this device with the backup for <strong>${esc(imported.name)}</strong> containing ${M.events(imported).length} completions? You cannot undo this.</p>
+        <footer>${button('close','Cancel','outline')}${button('confirmRestore','Replace and restore','primary')}</footer>`)
+    }catch{imported=null;toast('Cannot restore that backup. Check the file and the device date.')}
+  }
+  reader.onerror=()=>toast('Could not read this file.')
+  reader.readAsText(file);e.target.value=''
+}
+function home(){
+  page='board';query=category=period=who='';filter='all';historyMode='events';window.scrollTo(0,0)
+}
+function requestStorage(){
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})
+}
+async function act(b){
+  if(busy)return
+  const [a,id,extra]=b.dataset.act.split(':')
+  if(a==='reload'){location.reload();return}
+  const c=get(id),r=current(id)
+  switch(a){
+    case 'page':page=id;render(true);break
+    case 'start':return commit(()=>{s=M.initial();home()})
+    case 'newPerson':$('#members').insertAdjacentHTML('beforeend',memberInputs({name:'',colour:$$('.member').length%8,id:M.uid()}));$('.member:last-child input').focus();break
+    case 'dropPerson':if($$('.member').length>1)b.closest('.member').remove();else toast('Add at least one person.');break
+    case 'back':return commit(()=>{s.setup=1;window.scrollTo(0,0)})
+    case 'bulk':{
+      const list=s.chores.filter(x=>x.category===c.category),all=list.every(x=>x.status==='active')
+      return commit(()=>list.forEach(x=>x.status=all?'inactive':'active'))
+    }
+    case 'finish':requestStorage();return commit(()=>{s.setup=0;home()},'Your board is ready')
+    case 'close':close();break
+    case 'undo':{
+      if(!undo)return
+      const u=undo
+      return commit(()=>{s=u.data},'Change undone',{all:u.all,activity:false})
+    }
+    case 'log':return log(r,extra)
+    case 'editEvent':{
+      const x=eventBy(id)
+      if(x)completion(x.r,x.event.when,x.event,x.w)
+      break
+    }
+    case 'remove':{
+      const x=eventBy(id)
+      return commit(()=>M.remove(s,x.w,x.r,id),'Completion removed',{all:x.w!==s.week,undo:true,activity:x.w===s.week})
+    }
+    case 'move':chooser(r);break
+    case 'place':if(r.owner===extra)close();else return place(id,extra);break
+    case 'empty':{
+      if(id==='pool')return editor()
+      if(!s.week.rows.length)return editor(null,false,id)
+      modal('Move to '+label(id),button('addHere:'+id,icon('plus')+'Add chore here','primary')+s.week.rows.map(x=>button('place:'+x.id+':'+id,esc(x.name),'item')).join(''))
+      break
+    }
+    case 'shift':{
+      const rows=s.week.rows.filter(a=>a.owner===r.owner),i=rows.indexOf(r)
+      return place(id,r.owner,(rows[i+(extra==='1'?2:-1)]||{}).id)
+    }
+    case 'detail':detail(c);break
+    case 'addHere':editor(null,false,id);break
+    case 'add':editor();break
+    case 'edit':editor(c);break
+    case 'duplicate':editor(c,true);break
+    case 'status':return commit(()=>c.status=extra,'Chore '+(extra==='active'?'activated':extra==='inactive'?'deactivated':'archived'),{undo:true})
+    case 'bring':return commit(()=>{M.bring(s,c);home()},'Added to this week',{undo:true})
+    case 'more':historyLimit+=60;render();break
+    case 'person':editMember(M.person(s,id));break
+    case 'order':return commit(()=>{
+      const i=s.members.findIndex(p=>p.id===id)
+      s.members.splice(i+Number(extra),0,s.members.splice(i,1)[0])
+    },'Order updated',{undo:true,activity:false})
+    case 'backup':backup();break
+    case 'restore':$('#restore').click();break
+    case 'confirmRestore':requestStorage();return commit(()=>{s=imported;home()},'Backup restored',{all:true,activity:false})
+    case 'install':if(installPrompt){await installPrompt.prompt();installPrompt=null;b.remove()}break
+  }
+}
+document.addEventListener('submit',e=>{
+  e.preventDefault()
+  const f=e.target,data={}
+  new FormData(f).forEach((v,k)=>data[k]=v)
+  if(f.id==='family')family(f,data)
+  if(f.id==='editor')saveChore(f,data)
+  if(f.id==='completion')saveCompletion(f,data)
+  if(f.id==='prefs')savePrefs(data)
+  if(f.id==='person')savePerson(f,data)
+})
+document.addEventListener('input',e=>{
+  if(e.target.id==='query'){query=e.target.value;$('#results').innerHTML=results()}
+})
+document.addEventListener('change',e=>{
+  const el=e.target,v=el.value
+  if(el.name==='kind')repeatFields()
+  if(el.name==='by')$('#helper').hidden=v!=='other'
+  if(el.name==='colour')el.className='tint c'+v
+  if(el.dataset.pick)commit(()=>get(el.dataset.pick).status=el.checked?'active':'inactive')
+  if(el.id==='filter'||el.id==='category'){
+    if(el.id==='filter')filter=v;else category=v
+    $('#results').innerHTML=results()
+  }
+  if(['period','who','historyMode'].includes(el.id)){
+    if(el.id==='period')period=v
+    if(el.id==='who')who=v
+    if(el.id==='historyMode')historyMode=v
+    historyLimit=60;render()
+  }
+})
+document.addEventListener('keydown',e=>{
+  if(overlay.hidden)return
+  if(e.key==='Escape')close()
+  if(e.key==='Tab'){
+    const controls=$$('button,input,select,textarea,summary',overlay).filter(el=>!el.disabled&&el.getClientRects().length)
+    const end=controls[controls.length-1],start=controls[0]
+    if(e.shiftKey&&(document.activeElement===start||!controls.includes(document.activeElement))){e.preventDefault();end.focus()}
+    else if(!e.shiftKey&&document.activeElement===end){e.preventDefault();start.focus()}
+  }
+})
+
+
+// Only the grip captures touch. The remainder of every card scrolls normally.
+let drag=null,suppressClick=0
+function targetAt(d){
+  const hit=document.elementFromPoint(d.x,d.y),lane=hit&&hit.closest('.lane')
+  document.querySelectorAll('.over,.before').forEach(n=>n.classList.remove('over','before'))
+  if(!lane)return null
+  lane.classList.add('over')
+  const before=$$('.card',lane).find(el=>{
+    if(el===d.card)return false
+    const rect=el.getBoundingClientRect()
+    return rect.top+rect.height/2>d.y
+  })
+  if(before)before.classList.add('before')
+  return {owner:lane.dataset.lane,before:before&&before.dataset.id}
+}
+function autoScroll(){
+  if(!drag||!drag.clone)return
+  const board=$('.board'),rect=board.getBoundingClientRect()
+  const speed=(p,start,end)=>p<start+36?-10:p>end-36?10:0
+  const x=speed(drag.x,rect.left,rect.right),y=speed(drag.y,rect.top,rect.bottom)
+  if(x||y){board.scrollLeft+=x;board.scrollTop+=y;targetAt(drag)}
+  requestAnimationFrame(autoScroll)
+}
+document.addEventListener('pointerdown',e=>{
+  const grip=e.target.closest('.grip')
+  if(!grip||!e.isPrimary||e.button!==0||busy||drag)return
+  const card=grip.closest('.card'),rect=card.getBoundingClientRect()
+  grip.setPointerCapture(e.pointerId)
+  drag={card,rect,pointer:e.pointerId,sx:e.clientX,sy:e.clientY}
+})
+document.addEventListener('pointermove',e=>{
+  const d=drag
+  if(!d||e.pointerId!==d.pointer)return
+  d.x=e.clientX;d.y=e.clientY
+  if(!d.clone){
+    if(Math.abs(d.x-d.sx)+Math.abs(d.y-d.sy)<7)return
+    d.clone=d.card.cloneNode(true);d.clone.classList.add('floating')
+    d.clone.style.width=d.rect.width+'px'
+    document.body.appendChild(d.clone);d.card.classList.add('dragging')
+    requestAnimationFrame(autoScroll)
+  }
+  d.clone.style.transform=`translate(${d.rect.left+d.x-d.sx}px,${d.rect.top+d.y-d.sy}px) rotate(2deg)`
+  targetAt(d)
+})
+function endDrag(e){
+  const d=drag
+  if(!d||e.pointerId!==d.pointer)return
+  drag=null
+  if(!d.clone)return
+  const target=targetAt(d)
+  d.clone.remove();d.card.classList.remove('dragging')
+  document.querySelectorAll('.over,.before').forEach(n=>n.classList.remove('over','before'))
+  suppressClick=Date.now()+350
+  if(e.type==='pointerup'&&target)place(d.card.dataset.id,target.owner,target.before)
+}
+for(const kind of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(kind,endDrag)
+document.addEventListener('click',e=>{
+  if(Date.now()<suppressClick)return
+  const b=e.target.closest('[data-act]')
+  if(b)act(b).catch(error)
+  else if(e.target===overlay)close()
+})
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e})
+async function checkWeek(){
+  if(!s||busy||drag||document.hidden)return
+  try{
+    if(M.monday(M.today(s))===s.week.start)return
+    busy=true
+    if(s.demo)s=M.example()
+    else if(M.roll(s))await DB.save(s,true)
+    undo=null;close();render(true);toast('A new week has started.')
+  }catch(e){fatal(e)}finally{busy=false}
+}
+async function boot(){
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
+      offline=true
+      if($('#cacheState'))$('#cacheState').textContent='Offline files are ready.'
+    }).catch(()=>{})
+  }
+  try{
+    await DB.open()
+    s=await DB.read()||M.example()
+    if(!s.demo&&M.roll(s))await DB.save(s,true)
+    render()
+    document.addEventListener('visibilitychange',checkWeek)
+    window.addEventListener('pageshow',checkWeek)
+    setInterval(checkWeek,15000)
+  }catch(e){fatal(e)}
+}
+boot()
