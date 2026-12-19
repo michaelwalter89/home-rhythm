@@ -11,6 +11,14 @@ A household chore board with optional exercise and health plans for one shared d
 3. In the Chrome menu, select **Add to Home screen** and then **Install**, or choose **Install app** if shown.
 4. Open the app from its icon. Test offline access by switching on flight mode and reopening it.
 
+## Adding a chore
+
+Start typing in **Add chore** to see up to three matches from the full library, including inactive, archived and future chores. Search runs on this device and works offline. Tap **Show more** for other matches.
+
+- Tap a name to review the chore, or choose **Locate** to find its current card. Neither action changes the allocation.
+- **Activate** or **Reactivate** keeps the original chore and history. **Bring forward** adds an upcoming chore to the current cycle.
+- If a name closely matches an existing chore, choose **Use existing chore** or **Create new anyway**. **Back to new chore** returns to the draft. The app never automatically merges or deletes chores.
+
 ## The board and household members
 
 - Drag a card by its six dots. Drop it anywhere in a column, including the blank space below the last card. Tap the dots for a list of destinations.
@@ -54,9 +62,9 @@ Select **Hide from the shared board** in a plan to hide the card. Tap **Hidden p
 
 ## Updating a previous installation
 
-Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 8**. Keep the same browser profile and site address. Clearing site data can delete your board.
+Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 9**. Keep the same browser profile and site address. Clearing site data can delete your board.
 
-The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 8 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
+The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 9 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
 
 ## Your data
 

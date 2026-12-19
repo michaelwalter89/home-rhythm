@@ -1,3 +1,4 @@
+import {choreSearch} from './chore-search.mjs'
 import {routineUI} from './exercise-ui.mjs'
 import * as M from './model.mjs'
 import * as DB from './storage.mjs'
@@ -313,13 +314,90 @@ function detail(c){
     ${button('status:'+c.id+':'+(c.status==='active'?'inactive':'active'),c.status==='active'?'Deactivate':'Activate','outline')}</footer>`)
 }
 const statusText=c=>c.status==='active'&&c.kind==='once'&&M.latest(s,c.id)?'Completed':c.status[0].toUpperCase()+c.status.slice(1)
+// An existing card keeps its current column, even when Add chore was opened
+// from a different column. Bringing a future chore forward uses its default.
+function matchAction(c){
+  if(c.status==='inactive')return 'Activate'
+  if(c.status==='archived')return 'Reactivate'
+  if(s.setup)return 'Edit'
+  if(current(c.id))return 'Locate'
+  return statusText(c)==='Completed'?'View':'Bring forward'
+}
+function matchInfo(c){
+  const r=current(c.id),status=statusText(c)
+  const where=r?destination(r.owner):!s.setup&&status==='Active'?'Not due · '+nextDue(c):''
+  return `<div><strong>${esc(c.name)}</strong><small>${esc(M.freq(c))} · ${esc(status)}${where?' · '+esc(where):''}</small></div>`
+}
+function suggest(f,limit=3){
+  const results=f.querySelector('.choreMatches')
+  const matches=f.searchChores(f.elements.name.value)
+  results.hidden=!matches.length
+  results.innerHTML=matches.length?'<strong>In your library</strong>'+matches.slice(0,limit).map(({chore:c})=>{
+    const action=matchAction(c)
+    const info=button('inspectMatch:'+c.id,matchInfo(c),'item')
+    const use=button('useMatch:'+c.id,action,'text',action+' '+c.name)
+    return `<div class="librow">${info}${use}</div>`
+  }).join('')+(matches.length>limit?button('moreMatches:'+(limit+5),'Show more','text'):''):''
+}
+function locate(id){
+  close()
+  if(page!=='board'){page='board';render(true)}
+  const card=$$('.board .card').find(el=>el.dataset.id===id)
+  if(!card)return
+  card.classList.add('located')
+  $('.cardname',card).focus({preventScroll:true})
+  card.scrollIntoView({block:'center',inline:'center'})
+}
+function useMatch(c){
+  if(c.status!=='active'){
+    const message=c.status==='archived'?'Chore reactivated':'Chore activated'
+    return commit(()=>{c.status='active'},message,{undo:!s.setup})
+  }
+  if(s.setup)return editor(c)
+  if(current(c.id))return locate(c.id)
+  if(statusText(c)==='Completed')return detail(c)
+  return commit(()=>M.bring(s,c),'Added to this cycle',{undo:true}).then(()=>{
+    if(overlay.hidden&&current(c.id))locate(c.id)
+  })
+}
+// Keep the actual form, including notes, open sections and unsaved choices,
+// so looking at a suggestion or declining the warning doesn't lose the draft.
+function withDraft(open){
+  const original=$('section',overlay),scroll=original.scrollTop,focus=document.activeElement
+  open()
+  const back=document.createElement('button')
+  back.type='button';back.className='text';back.textContent='Back to new chore'
+  $('header',overlay).after(back)
+  back.onclick=()=>{
+    overlay.replaceChildren(original)
+    original.scrollTop=scroll
+    focus.focus({preventScroll:true})
+  }
+}
+function confirmDuplicate(c,f,d){
+  const effect={
+    Activate:'Activate this chore with its saved settings.',
+    Reactivate:'Reactivate this chore with its saved settings.',
+    Locate:'Show this card on the board in its current column.',
+    'Bring forward':'Bring this chore forward into the current cycle.',
+    View:'View the completed chore and its history.',
+    Edit:'Open this chore for editing.'
+  }[matchAction(c)]
+  withDraft(()=>modal('Similar chore found',`<p>This chore may already exist in your library. Would you like to use the existing chore instead?</p>
+    <div class="matchPreview">${matchInfo(c)}<small>${effect}</small></div>
+    <footer>${button('useMatch:'+c.id,'Use existing chore','primary')}
+    <button type="button" class="outline" id="createAnyway">Create new anyway</button></footer>`))
+  $('#createAnyway').onclick=()=>saveChore(f,d,true)
+}
+
 function editor(source,duplicate=false,placeIn=''){
   const d=M.today(s)
   const c=source?{...source}:{name:'',category:'General',kind:'interval',n:1,unit:'week',minutes:null,due:d,owner:'pool',status:'active',description:'',notes:''}
   if(duplicate){c.name+=' (copy)';c.status='active';c.due=d}
   if(s.setup)c.status='active'
   modal(!source?'Add chore':duplicate?'Duplicate chore':'Edit chore',`<form id="editor" data-place="${esc(placeIn)}" data-id="${source&&!duplicate?source.id:''}">
-    ${field('name','Chore name',c.name,'required maxlength="120"')}
+    ${field('name','Chore name',c.name,'required maxlength="120" autocomplete="off"')}
+    ${!source||duplicate?'<div class="choreMatches" aria-live="polite" hidden></div>':''}
     ${field('category','Category',c.category,'list="categories" required maxlength="90"')}
     <datalist id="categories">${options(allCategories().map(x=>[x,x]))}</datalist>
     ${select('kind','Frequency',[['daily','Daily'],['weekly','Times per cycle'],['interval','Every few days, weeks or months'],['once','One-off']],c.kind)}
@@ -335,6 +413,11 @@ function editor(source,duplicate=false,placeIn=''){
     <label>Notes<textarea name="notes" rows="3">${esc(c.notes)}</textarea></label></details>
     <footer>${submit(!source||duplicate?'Add chore':'Save chore')}</footer></form>`)
   repeatFields()
+  if(!source||duplicate){
+    const f=$('#editor')
+    f.searchChores=choreSearch(s.chores)
+    if(c.name)suggest(f)
+  }
 }
 function repeatFields(){
   const f=$('#editor'),kind=f.elements.kind.value
@@ -343,9 +426,13 @@ function repeatFields(){
   f.elements.unit.parentElement.hidden=kind!=='interval'
   f.elements.n.parentElement.firstChild.textContent=kind==='weekly'?'Times per cycle':'Every'
 }
-function saveChore(f,d){
+function saveChore(f,d,confirmed=false){
   const c=get(f.dataset.id)
   if(!d.name.trim()||!d.category.trim())return toast('Enter a name and category.')
+  if(!c&&!confirmed){
+    const match=choreSearch(s.chores)(d.name).find(m=>m.duplicate)
+    if(match)return confirmDuplicate(match.chore,f,d)
+  }
   const next={...d,name:d.name.trim(),category:d.category.trim(),status:d.status||'active',minutes:+d.minutes||null,n:+d.n||1}
   return commit(()=>{
     if(c){
@@ -479,7 +566,7 @@ function settings(){
       ${s.exercise?.enabled?'<p>In Exercise, tap a circle to record a session or the + on a card to record together. Tap the name to edit, pause or copy the plan.</p>':''}
       <p>Move a chore to Not this cycle to defer it. Only cycles with recorded changes count towards deferrals.</p>
       ${s.health?.enabled||s.exercise?.enabled?'<p>Weekly counts stay the same in short or long cycles. Tap a plan name and choose Adjust target for this cycle only. Daily and weekday plans follow the actual dates.</p>':''}
-      <small>Home Rhythm · Version 8</small>
+      <small>Home Rhythm · Version 9</small>
     </section></div></div>`
 }
 function editMember(m,reactivate=false){
@@ -616,6 +703,9 @@ async function act(b){
     case 'detail':detail(c);break
     case 'addHere':editor(null,false,id);break
     case 'add':editor();break
+    case 'moreMatches':return suggest($('#editor'),Number(id))
+    case 'inspectMatch':return withDraft(()=>s.setup?editor(c):detail(c))
+    case 'useMatch':return useMatch(c)
     case 'edit':editor(c);break
     case 'duplicate':editor(c,true);break
     case 'status':return commit(()=>c.status=extra,'Chore '+(extra==='active'?'activated':extra==='inactive'?'deactivated':'archived'),{undo:true})
@@ -651,6 +741,8 @@ document.addEventListener('submit',e=>{
   if(f.id==='person')savePerson(f,data)
 })
 document.addEventListener('input',e=>{
+  const field=e.target
+  if(field.name==='name'&&field.form?.searchChores)suggest(field.form)
   if(e.target.name==='resetDate')previewCycle(e.target.value)
   if(e.target.id==='query'){query=e.target.value;$('#results').innerHTML=results()}
 })

@@ -358,3 +358,16 @@ button.confirmRemoval:not(:disabled):hover{background:#813c2a}
  nav.sixTabs button{flex-direction:row;min-height:44px;gap:4px}
  nav.sixTabs svg{width:16px;height:16px}
 }
+
+/* Only present while a new chore has relevant local matches. */
+.choreMatches,.matchPreview{background:#edf2eb;border-radius:14px;padding:10px 14px 6px;overflow-wrap:anywhere}
+.choreMatches{margin-top:-9px}
+.choreMatches>strong{display:block;color:var(--green);font-size:.82rem;padding:1px 0 6px}
+.choreMatches .librow{gap:10px;border-color:#d8e2d7}
+.choreMatches .item{padding:9px 0;font-size:.95rem}
+.choreMatches .item small{margin-top:2px;font-size:.8125rem}
+.choreMatches .text{font-size:.875rem;max-width:40%}
+.matchPreview{padding:14px}
+.matchPreview small{margin-top:4px}
+.card.located:focus-within{outline:3px solid var(--green);outline-offset:2px;box-shadow:0 0 0 6px #ffffff90}
+.card.located .cardname:focus{outline:none}
