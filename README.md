@@ -2,7 +2,7 @@
 
 [Open Home Rhythm](https://michaelwalter89.github.io/home-rhythm/)
 
-A weekly chore board for one shared device. Try the example board or choose **Set up my home** to start saving your own chores.
+A household chore board for one shared device. Try the example board or choose **Set up my home** to start saving your own chores.
 
 ## Install on Android
 
@@ -10,6 +10,21 @@ A weekly chore board for one shared device. Try the example board or choose **Se
 2. Open **Settings** in the app and wait for **Offline files are ready**.
 3. In the Chrome menu, select **Add to Home screen** and then **Install**, or choose **Install app** if shown.
 4. Open the app from its icon. Test offline access by switching on flight mode and reopening it.
+
+## Planning cycles
+
+Tap **Next reset** on the board to choose a date. The reset happens at the start of that date in the household time zone. To include Friday, choose Saturday. Changing this date preserves the current assignments, ticks and history. Each following cycle lasts seven calendar days unless you change it again.
+
+- **Start a new cycle today** closes the previous board through yesterday. Today's completions stay with today. Other chores return to their default allocations. You can undo the change before your next edit. This option appears once the current cycle is at least a day old.
+- Daily cards show the actual dates in the cycle. For cycles longer than 14 days, use the arrows to see more dates. Tap a chore name for larger controls.
+- On a chore with a set number of repetitions, choose **Adjust target** to change this cycle only. Extra ticks stay recorded. Use **Edit** to change the usual target. Intervals measured in weeks still mean seven days per week.
+- **History → Planning cycles** shows the active and archived boards with their original date ranges.
+
+## Updating a previous installation
+
+Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. The **Next reset** button identifies the new version. Keep the same browser profile and site address. Clearing site data can delete your board.
+
+The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. The new app accepts both the original weekly backups and the new cycle backups.
 
 ## Your data
 

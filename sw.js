@@ -1,6 +1,6 @@
 // Bump on release. The active worker keeps a consistent shell until all tabs close.
 const prefix='rhythm:'+self.registration.scope+':'
-const cacheName=prefix+'4'
+const cacheName=prefix+'5'
 const assets=['./','index.html','style.css','app.mjs','model.mjs','storage.mjs','library.mjs','icons.mjs',
   'manifest.webmanifest','icon-192.png','icon-512.png','mark.svg','DMSans_400Regular.woff',
   'DMSans_700Bold.woff','Fraunces_400Regular.woff']

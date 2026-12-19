@@ -283,3 +283,33 @@ dd{margin:0;text-align:right;overflow-wrap:anywhere}
  .multi .line{padding-top:6px}
  .cardname{gap:4px;min-height:46px}
 }
+
+/* The reset date is part of the board heading, even on a narrow tablet. */
+.boardPage .heading>div:first-child{display:grid;grid-template-columns:auto auto;column-gap:22px;row-gap:3px;align-items:center}
+.boardPage .heading h1{font-size:2rem}
+.boardPage .dates{border:0;padding:0;font-size:.9rem;grid-row:2}
+.resetDate{grid-column:2;grid-row:1/3;min-height:48px;padding:6px 13px;background:#e5eee6;border:1px solid #ccddcf;color:var(--green);text-align:left;font-weight:400;gap:10px}
+.resetDate strong{display:block;font-size:1rem}
+.resetDate span{font-size:.8rem}
+.resetDate:hover{background:#dae8dc}
+.cyclePreview{background:#e5eee6;color:#2a5141;border-radius:12px;padding:12px 14px;font-weight:700}
+.manualStart{border-top:1px solid var(--stroke);padding-top:18px;margin-top:20px}
+.manualStart button{width:100%}
+.daily{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:4px}
+.daily .indicator.dated{width:100%;min-width:0;flex-direction:column;gap:5px;min-height:54px;position:relative;padding-bottom:10px}
+.dow,.markedDate{font-size:.69rem;color:#4d6258;line-height:1;font-weight:400}
+.today .dow{color:var(--green);font-weight:700}
+.markedDate{position:absolute;bottom:-1px;font-size:.64rem}
+.daily .dated:disabled{opacity:.65}
+.datePager{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;font-size:.76rem}
+.datePager button{font-size:1.45rem;width:32px;min-width:32px}
+@media(max-width:620px){
+ .boardPage .heading{display:grid;grid-template-columns:1fr auto;gap:10px}
+ .boardPage .heading>div:first-child{display:contents}
+ .boardPage .heading h1{grid-column:1;grid-row:1;font-size:1.65rem}
+ .boardPage .heading .actions{grid-column:2;grid-row:1;justify-content:flex-end}
+ .boardPage .heading .dates{grid-column:1;grid-row:2;font-size:.82rem}
+ .boardPage .resetDate{grid-column:2;grid-row:2;padding:5px 9px;gap:7px;justify-self:stretch}
+ .boardPage .resetDate strong{font-size:.9rem}
+ .boardPage .heading .primary{font-size:.85rem;padding:0 10px}
+}

@@ -11,11 +11,12 @@ const field=(name,label,value='',extra='')=>`<label>${label}<input name="${name}
 const select=(name,label,pairs,value,extra='')=>`<label>${label}<select name="${name}" ${extra}>${options(pairs,value)}</select></label>`
 const fmt=(d,year=false)=>d?M.date(d).toLocaleDateString('en-AU',{timeZone:'UTC',day:'numeric',month:'short',...(year?{year:'numeric'}:{})}):'None'
 function range(w){
-  const d=w.start,end=M.plus(d,6)
+  const d=w.start,end=M.lastDay(w)
+  if(d===end)return fmt(d,true)
   return (d.slice(0,7)===end.slice(0,7)?String(+d.slice(8)):fmt(d,d.slice(0,4)!==end.slice(0,4)))+' – '+fmt(end,true)
 }
 const colours=['Sage','Blue','Terracotta','Lavender','Honey','Rose','Teal','Stone']
-const nav={board:'Weekly board',library:'Chore library',history:'History',settings:'Settings'}
+const nav={board:'Chore board',library:'Chore library',history:'History',settings:'Settings'}
 let s,page='board',busy=false,undo=null,timer,backFocus,installPrompt,offline=false
 let query='',filter='all',category='',who='',period='',historyMode='events',historyLimit=60
 const get=id=>M.chore(s,id),current=id=>M.row(s.week,id),label=id=>M.label(s,id)
@@ -54,16 +55,17 @@ async function commit(fn,message='',opts={}){
   busy=true
   const previous=capture(opts.all)
   try{
-    if(!s.demo&&M.monday(M.today(s))!==s.week.start){
+    if(!M.contains(s.week,M.today(s))){
       s.archives=s.archives.slice()
       M.roll(s)
-      await DB.save(s,true);undo=null;close();render()
-      toast('A new week has started. Please make your change again.');return
+      if(!s.demo)await DB.save(s,'merge')
+      visibleOffset=null;undo=null;close();render()
+      toast('A new cycle has started. Please make your change again.');return
     }
     fn()
     if(!s.setup&&opts.activity!==false)s.week.activity=true
-    if(!s.setup)M.sync(s)
-    if(!s.demo)await DB.save(s,!!opts.all)
+    if(!s.setup&&!opts.exact)M.sync(s)
+    if(!s.demo)await DB.save(s,opts.all||false)
     undo=opts.undo?{data:previous,all:opts.all}:null
     close();render()
     if(message)toast(message,(opts.edit?button(opts.edit,'Edit'):'')+(undo?button('undo',icon('undo',17)+'Undo'):''))
@@ -75,6 +77,7 @@ async function commit(fn,message='',opts={}){
   }finally{busy=false}
 }
 function render(reset=false){
+  renderedDay=M.today(s)
   const opened=$$("details[data-cat][open]").map(el=>el.dataset.cat),scroll=window.scrollY
   const board=$('.board'),left=board?board.scrollLeft:0,top=board?board.scrollTop:0
   const logo=`<div class="brand"><img src="./mark.svg" alt="">Home Rhythm</div>`
@@ -85,35 +88,89 @@ function render(reset=false){
     const tabs=Object.entries(nav).map(([id,name])=>button('page:'+id,icon(id)+`<span>${name}</span>`,page===id?'selected':'','',page===id?'aria-current="page"':'')).join('')
     const banner=s.demo?`<aside class="welcome"><div>${icon('leaf',23)}<div><strong>Try the example board</strong><span>Set up your home to start saving your own chores.</span></div></div><div>${button('restore','Restore backup','quiet')}${button('start','Set up my home','setup-btn')}</div></aside>`:''
     app.innerHTML=`<header class="top">${logo}<nav>${tabs}</nav>${button('page:settings',icon('home',18)+`<span>${esc(s.name)}</span>`,'house')}</header>
-      <main class="${page}Page">${banner}${({board:weekly,library,history:historyPage,settings})[page]()}</main>`
+      <main class="${page}Page">${banner}${({board:boardView,library,history:historyPage,settings})[page]()}</main>`
   }
   if($('.board')&&!reset){$('.board').scrollLeft=left;$('.board').scrollTop=top}
   if(s.setup===2&&opened.length){for(const el of $$("details[data-cat]"))el.open=opened.includes(el.dataset.cat);window.scrollTo(0,scroll)}
   if(reset)window.scrollTo(0,0)
 }
-function weekly(){
+let visibleOffset=null,renderedDay=''
+const dateLabel=d=>M.validDay(d)?M.weekday(d)+' '+fmt(d,d.slice(0,4)!==M.today(s).slice(0,4)):''
+function dayOffset(today){
+  const last=Math.floor((M.lengthOf(s.week)-1)/14)*14
+  const offset=visibleOffset===null?Math.floor(M.span(s.week.start,today)/14)*14:visibleOffset
+  return Math.max(0,Math.min(last,offset))
+}
+function previewCycle(reset){
+  const w={start:s.week.start,reset}
+  const count=M.lengthOf(w)
+  $('#cyclePreview').textContent=M.validDay(reset)&&reset>M.today(s)
+    ?range(w)+' · '+count+(count===1?' day':' days')+'. The following reset is '+dateLabel(M.plus(reset,7))+'.'
+    :'Choose a date after today.'
+}
+function cycleDialog(){
+  const today=M.today(s),same=s.week.start===today
+  modal('Planning cycle',`<form id="cycle">
+    ${field('resetDate','Next reset',s.week.reset,`type="date" required min="${M.plus(today,1)}" max="9999-12-24"`)}
+    <small>Resets at 12 am at the start of the selected date in ${esc(s.zone)}. To include Friday, choose Saturday.</small>
+    <div class="cyclePreview" id="cyclePreview" aria-live="polite"></div>
+    <p>Your allocations and ticks stay in place. Later cycles last seven days. To adjust a target, tap the chore name on the board.</p>
+    <footer>${button('close','Cancel','quiet')}${submit('Save reset date')}</footer>
+  </form><div class="manualStart">${same?'<small>This cycle already starts today. You can start a new one tomorrow.</small>':button('startNow','Start a new cycle today','outline')}</div>`)
+  previewCycle(s.week.reset)
+}
+function confirmCycle(){
+  const today=M.today(s)
+  modal('Start a new cycle today?',`<p>The current board through ${fmt(M.plus(today,-1),true)} will move to History. Today’s completions stay on the new board. Other chores return to their default allocations and targets.</p>
+    <p>Next reset · <strong>${dateLabel(M.plus(today,7))}</strong></p>
+    <footer>${button('cycle','Back','outline')}${button('confirmCycle','Start new cycle','primary')}</footer>`)
+}
+function targetDialog(r){
+  const c=get(r.id)
+  modal('Adjust target',`<form id="target" data-id="${r.id}">
+    <p>${esc(r.name)} · ${r.events.length} already recorded</p>
+    ${field('count','Times this cycle',r.n,'type="number" min="1" max="999" required')}
+    <small>All completions will be kept. The next cycle uses the usual frequency of ${esc(M.freq(c))}. Use Edit to change the usual frequency.</small>
+    <footer>${button('detail:'+r.id,'Back','outline')}${submit('Save target')}</footer>
+  </form>`)
+}
+
+function boardView(){
   const tools=button('undo',icon('undo'),'outline round','Undo last change',undo?'':'disabled')+addButton()
-  const title=heading('This week',tools,`<span class="dates">${icon('calendar',18)}${range(s.week)}</span>`)
+  const reset=button('cycle',icon('calendar',19)+'<span>Next reset <strong>'+dateLabel(s.week.reset)+'</strong></span>'+icon('edit',15),'resetDate','Next reset '+dateLabel(s.week.reset)+'. Change planning cycle')
+  const title=heading('This cycle',tools,'<span class="dates">'+range(s.week)+'</span>'+reset)
   const lanes=M.columns(s).map(id=>{
     const rows=s.week.rows.filter(r=>r.owner===id)
     return `<section class="lane ${group(id)}" data-lane="${id}" aria-label="${esc(label(id))}">
       <div class="lanehead">${badge(id)}<h2>${esc(label(id))}</h2><span>${rows.length}</span></div>
       <div class="stack">${rows.map(card).join('')}${!rows.length?button('empty:'+id,icon('plus',17)+(id==='pool'?'Add chore':'Move a chore here'),'empty'):''}</div></section>`
   }).join('')
-  return title+`<div class="board" aria-label="Weekly chores">${lanes}</div>`+
-    (!s.week.rows.length?`<p class="hint">Nothing due this week. ${button('page:library','Browse the chore library','text')}</p>`:'')
+  return title+`<div class="board" aria-label="Cycle chores">${lanes}</div>`+
+    (!s.week.rows.length?`<p class="hint">Nothing due this cycle. ${button('page:library','Browse the chore library','text')}</p>`:'')
 }
 function indicator(r,e,key,caption='',highlight=false,disabled=false){
   const name=e?e.helper||label(e.by):''
   const title=(e?'Edit completion by '+name:'Record completion')+' · '+r.name+(caption?' · '+caption:'')
   const checked=e?`<span class="check marked ${group(e.by)}">${icon('tick',16)}</span>`:`<span class="check">${esc(caption)}</span>`
+  if(r.kind==='daily'){
+    const day=M.weekday(key)
+    const content='<span class="dow">'+day.slice(0,2)+'</span>'+checked+(e?'<span class="markedDate">'+caption+'</span>':'')
+    return button(e?'editEvent:'+e.id:'log:'+r.id+':'+key,content,'indicator dated'+(highlight?' today':''),(e?'Edit completion by '+name:'Record completion')+' · '+r.name+' · '+day+' '+fmt(key,true),disabled?'disabled':'')
+  }
   return button(e?'editEvent:'+e.id:'log:'+r.id+':'+key,checked,'indicator '+(highlight?'today':''),title,disabled?'disabled':'')
 }
 function checksFor(r){
   const today=M.today(s),daily=r.kind==='daily',multiple=r.kind==='weekly'
   let checks=''
   if(daily){
-    checks=M.days(s.week.start).map((d,i)=>indicator(r,r.events.find(e=>e.when.startsWith(d)),d,['M','Tu','W','Th','F','Sa','Su'][i],d===today,d>today)).join('')
+    const total=M.lengthOf(s.week),offset=dayOffset(today)
+    const records=new Map(r.events.map(e=>[e.when.slice(0,10),e]))
+    checks=M.days(s.week,offset,14).map(d=>indicator(r,records.get(d),d,String(+d.slice(8)),d===today,d>today)).join('')
+    if(total>14){
+      const prev=button('dates:'+r.id+':'+(offset-14),'‹','round','Previous dates',offset?'':'disabled')
+      const next=button('dates:'+r.id+':'+(offset+14),'›','round','Later dates',offset+14<total?'':'disabled')
+      checks+='<div class="datePager">'+prev+fmt(M.plus(s.week.start,offset))+' – '+fmt(M.plus(s.week.start,Math.min(total,offset+14)-1))+next+'</div>'
+    }
   }else if(multiple){
     const n=Math.max(r.n,r.events.length)
     for(let i=0;i<n;i++)checks+=indicator(r,r.events.find(e=>e.slot===i),String(i),String(i+1))
@@ -122,13 +179,13 @@ function checksFor(r){
   return checks
 }
 function card(r){
-  const done=M.finished(r),count=M.streak(s,r.id),daily=r.kind==='daily'
+  const done=M.finished(r,s.week),count=M.streak(s,r.id),daily=r.kind==='daily'
   const multiple=daily||r.kind==='weekly'
   const time=s.showTime&&r.minutes?`<span>${icon('time',14)}${r.minutes} min</span>`:''
   const checks=checksFor(r)
-  const defer=count?`<span>${icon('later',14)}Deferred ${count===1?'once':count===2?'twice':count+' weeks'}</span>`:''
-  const repeat=multiple?`<span>${daily?'Daily':r.n+'× a week'}</span>`:''
-  const sub=[repeat,time,defer,r.again?'Due '+fmt(M.due(s,get(r.id))):''].filter(Boolean).join('')
+  const defer=count?`<span>${icon('later',14)}Deferred ${count===1?'once':count===2?'twice':count+' cycles'}</span>`:''
+  const repeat=multiple?`<span>${daily?'Daily':r.n+'× this cycle'}</span>`:''
+  const sub=[repeat,time,defer,r.again||(r.pinned&&!r.events.length&&M.due(s,get(r.id))>=s.week.reset)?'Due '+fmt(M.due(s,get(r.id))):''].filter(Boolean).join('')
   return `<article data-id="${r.id}" class="card ${done?'done':''} ${multiple?'multi':''}">
     <div class="line">${multiple?'':indicator(r,done?r.events[r.events.length-1]:null,'now')}
     ${button('detail:'+r.id,`<strong>${esc(r.name)}</strong>${sub?'<small>'+sub+'</small>':''}`,'cardname')}
@@ -163,7 +220,7 @@ function completion(r,when,e,w=s.week,slot){
   const by=e?e.by:r.owner
   const choices=people()
   if(e&&M.person(s,e.by)&&!M.person(s,e.by).active)choices.push([e.by,label(e.by)+' (inactive)'])
-  const dateMax=[M.plus(w.start,6),M.today(s)].sort()[0]
+  const dateMax=[M.lastDay(w),M.today(s)].sort()[0]
   modal(r.name,`<form id="completion" data-slot="${slot}" data-id="${r.id}" data-event="${e?e.id:''}">
     <fieldset><legend>Who completed it?</legend><div class="people">${[...choices,['other','Other']].map(([id,name])=>
       `<label><input type="radio" name="by" value="${id}" ${id===by?'checked':''} required><span>${badge(id)}${esc(name)}</span></label>`).join('')}</div></fieldset>
@@ -182,10 +239,13 @@ function nextDue(c){
   const r=current(c.id)
   if(c.status!=='active')return 'Paused'
   if(c.kind==='daily'||c.kind==='weekly'){
-    if(r&&M.finished(r))return fmt(M.plus(s.week.start,7),true)
+    if(r&&M.finished(r,s.week))return fmt(s.week.reset,true)
     if(!r)return fmt(c.due,true)
-    if(c.kind==='weekly')return 'This week'
-    return fmt(M.days(s.week.start).find(d=>!r.events.some(e=>e.when.startsWith(d))),true)
+    if(c.kind==='weekly')return 'This cycle'
+    const marked=new Set(r.events.map(e=>e.when.slice(0,10)))
+    let d=s.week.start
+    while(marked.has(d))d=M.plus(d,1)
+    return fmt(d,true)
   }
   const d=M.due(s,c)
   return d?fmt(d,true):'Complete'
@@ -215,8 +275,9 @@ function detail(c){
     ${r?button('move:'+c.id,icon('move')+'Move','outline'):c.kind==='once'&&history.length?'':button('bring:'+c.id,'Bring forward','outline')}
     ${button('duplicate:'+c.id,'Duplicate','outline')}</div>
     ${c.description?`<p class="notes">${esc(c.description)}</p>`:''}
-    ${r&&['daily','weekly'].includes(r.kind)?'<h3>This week</h3><div class="checks expanded">'+checksFor(r)+'</div>':''}
-    <dl>${info}</dl>${r&&r.kind!==c.kind?'<p>New frequency starts next Monday.</p>':''}
+    ${r&&['daily','weekly'].includes(r.kind)?'<h3>This cycle</h3><div class="checks expanded '+(r.kind==='daily'?'daily':'')+'">'+checksFor(r)+'</div>':''}
+    ${r&&r.kind==='weekly'?button('target:'+r.id,'Adjust target · '+r.n+' this cycle','outline'):''}
+    <dl>${info}</dl>${r&&r.kind!==c.kind?'<p>New frequency starts at the next reset.</p>':''}
     <h3>Notes</h3><p class="notes">${esc(c.notes||'No notes yet.')}</p>
     <details open><summary>Completions (${history.length})</summary>${history.slice(0,10).map(activityLine).join('')||'<p>No completions recorded.</p>'}
       ${history.length>10?`<details><summary>Earlier completions</summary>${history.slice(10).map(activityLine).join('')}</details>`:''}</details>
@@ -234,13 +295,13 @@ function editor(source,duplicate=false,placeIn=''){
     ${field('name','Chore name',c.name,'required maxlength="120"')}
     ${field('category','Category',c.category,'list="categories" required maxlength="90"')}
     <datalist id="categories">${options(allCategories().map(x=>[x,x]))}</datalist>
-    ${select('kind','Frequency',[['daily','Daily'],['weekly','Times per week'],['interval','Every few days, weeks or months'],['once','One-off']],c.kind)}
+    ${select('kind','Frequency',[['daily','Daily'],['weekly','Times per cycle'],['interval','Every few days, weeks or months'],['once','One-off']],c.kind)}
     <div id="repeat" class="two">${field('n','Every',c.n,'type="number" min="1" max="999" required')}
     ${select('unit','Unit',[['day','Days'],['week','Weeks'],['month','Months']],c.unit)}</div>
     <div class="two">${field('due','Initial due date',c.due,'type="date" min="1900-01-01" max="9999-12-31" required')}
     ${field('minutes','Minutes (optional)',c.minutes,'type="number" min="1" max="10080"')}</div>
     ${select('owner','Default responsibility',[['pool','Unallocated'],...people(),['other','Other']],c.owner)}
-    ${source&&!duplicate&&current(source.id)?'<small>A new default applies from next Monday. Use Move to change this week’s allocation. Changing frequency type after a completion also takes effect next week.</small>':''}
+    ${source&&!duplicate&&current(source.id)?'<small>A new default applies at the next reset. Use Move to change this cycle’s allocation. Changing frequency type after a completion also takes effect at the next reset.</small>':''}
     ${s.setup?'':select('status','Status',[['active','Active'],['inactive','Inactive'],['archived','Archived']],c.status)}
     <details ${c.notes||c.description?'open':''}><summary>Description and notes</summary>
     <label>Description<textarea name="description" rows="2">${esc(c.description)}</textarea></label>
@@ -253,14 +314,18 @@ function repeatFields(){
   $('#repeat').hidden=!['weekly','interval'].includes(kind)
   f.elements.n.disabled=$('#repeat').hidden
   f.elements.unit.parentElement.hidden=kind!=='interval'
-  f.elements.n.parentElement.firstChild.textContent=kind==='weekly'?'Times per week':'Every'
+  f.elements.n.parentElement.firstChild.textContent=kind==='weekly'?'Times per cycle':'Every'
 }
 function saveChore(f,d){
   const c=get(f.dataset.id)
   if(!d.name.trim()||!d.category.trim())return toast('Enter a name and category.')
   const next={...d,name:d.name.trim(),category:d.category.trim(),status:d.status||'active',minutes:+d.minutes||null,n:+d.n||1}
   return commit(()=>{
-    if(c)Object.assign(c,next)
+    if(c){
+      const r=current(c.id)
+      if(r&&r.cycleTarget&&c.n!==next.n&&next.kind==='weekly')delete r.cycleTarget
+      Object.assign(c,next)
+    }
     else {
       const newChore={...next,id:M.uid(),created:M.today(s)}
       s.chores.unshift(newChore)
@@ -291,15 +356,15 @@ function results(){
 }
 function historyPage(){
   const weeks=[s.week,...s.archives]
-  const controls=`<div class="filters"><select id="historyMode" aria-label="History view">${options([['events','Completions'],['deferrals','Deferrals'],['weeks','Weekly boards']],historyMode)}</select>
-  <select id="period" aria-label="Week">${options([['','All weeks'],...weeks.map(w=>[w.start,range(w)+(!w.activity?' · No activity':'')])],period)}</select>
+  const controls=`<div class="filters"><select id="historyMode" aria-label="History view">${options([['events','Completions'],['deferrals','Deferrals'],['weeks','Planning cycles']],historyMode)}</select>
+  <select id="period" aria-label="Cycle">${options([['','All cycles'],...weeks.map(w=>[w.start,range(w)+(!w.activity?' · No activity':'')])],period)}</select>
   ${historyMode==='events'?`<select id="who" aria-label="Completed by">${options([['','Everyone'],...s.members.map(m=>[m.id,m.name+(m.active?'':' (inactive)')]),['other','Other']],who)}</select>`:''}</div>`
   const match=w=>!period||w.start===period
   let content
   if(historyMode==='weeks'){
     content=weeks.filter(match).map(w=>`<details class="panel" ${period||w===s.week?'open':''}><summary>${range(w)} · ${!w.activity?'No recorded activity':w===s.week?'Current':'Archived'}</summary>
       ${w.rows.map(r=>`<div class="item"><div><strong>${esc(r.name)}</strong><small>${esc(label(r.owner))} · ${M.freq(r)}${r.minutes?' · '+r.minutes+' min':''}</small>
-      <small>${r.events.length} recorded of ${M.target(r)}${r.deferred?' · '+r.deferred.reason+' · '+r.deferred.outstanding+' outstanding':r.retired?' · Paused':''}</small></div></div>`).join('')||'<p>No chores due.</p>'}
+      <small>${r.events.length} recorded of ${M.target(r,w)}${r.outside?' · Due later':r.deferred?' · '+r.deferred.reason+' · '+r.deferred.outstanding+' outstanding':r.retired?' · Paused':''}</small></div></div>`).join('')||'<p>No chores due.</p>'}
       </details>`).join('')
   }else{
     const records=historyMode==='events'?M.events(s).filter(x=>match(x.w)&&(!who||x.event.by===who)):deferrals().filter(x=>match(x.w))
@@ -349,7 +414,7 @@ function settings(){
   return heading('Settings')+`<div class="settingsGrid"><div><section class="panel"><h2>Household</h2>
     <form id="prefs">${field('name','Household name',s.name,'required maxlength="60"')}
       ${field('zone','Time zone',s.zone,'required list="zones"')}<datalist id="zones">${options([...zones,'UTC'].map(z=>[z,z]))}</datalist>
-      <small>Each new week begins at midnight on Monday in this time zone.</small>
+      <small>Resets happen at the start of the selected date (12 am) in this time zone. Tap Next reset on the board to change it.</small>
       <label class="inline"><input type="checkbox" name="showTime" ${s.showTime?'checked':''}>Show minutes on cards</label>
       ${submit('Save settings')}</form></section>
     <section class="panel"><h2>People</h2>${s.members.map((m,i)=>`<div class="librow">
@@ -366,7 +431,7 @@ function settings(){
       <p>On an Android tablet, open the browser menu and choose Install and create shortcut, Add to Home screen or Install app. Landscape gives you the most room.</p>
       ${installPrompt?button('install','Install app','primary'):''}
       <p>Drag the six dots to move a card, or tap them to pick a column. Tap a tick to correct a record. A named person’s tick saves straight away. Use Edit to change who did it.</p>
-      <p>Move a chore to Not this week to defer it. Only weeks with recorded changes count towards deferrals. Opening the board alone leaves a week unrecorded.</p>
+      <p>Move a chore to Not this cycle to defer it. Only cycles with recorded changes count towards deferrals.</p>
     </section></div></div>`
 }
 function editMember(m){
@@ -390,12 +455,12 @@ function savePerson(f,d){
 function savePrefs(d){
   try{M.clock(d.zone.trim())}catch{return toast('Choose a valid time zone such as Australia/Melbourne.')}
   if(!d.name.trim())return toast('Enter a household name.')
-  const next=M.monday(M.clock(d.zone.trim()).slice(0,10))
-  if(next<s.week.start)return toast('This zone is still in the previous week. Change it after Monday begins there.')
+  const next=M.clock(d.zone.trim()).slice(0,10)
+  if(next<s.week.start)return toast('This time zone is still in the previous cycle. Try again after the cycle starts there.')
   return commit(()=>{
     s.name=d.name.trim();s.zone=d.zone.trim();s.showTime=!!d.showTime
     M.roll(s)
-  },'Settings saved',{all:next!==s.week.start,activity:false})
+  },'Settings saved',{all:next>=s.week.reset,activity:false})
 }
 function backup(){
   const link=document.createElement('a')
@@ -420,6 +485,7 @@ $('#restore').onchange=e=>{
   reader.readAsText(file);e.target.value=''
 }
 function home(){
+  visibleOffset=null
   page='board';query=category=period=who='';filter='all';historyMode='events';window.scrollTo(0,0)
 }
 function requestStorage(){
@@ -431,6 +497,17 @@ async function act(b){
   if(a==='reload'){location.reload();return}
   const c=get(id),r=current(id)
   switch(a){
+    case 'cycle':cycleDialog();break
+    case 'startNow':confirmCycle();break
+    case 'confirmCycle':return commit(()=>{M.startToday(s);home()},'New cycle started',{all:'merge',undo:true})
+    case 'target':targetDialog(r);break
+    case 'dates':{
+      visibleOffset=Number(extra)
+      const inDetail=!overlay.hidden
+      render()
+      if(inDetail)detail(c)
+      break
+    }
     case 'page':page=id;render(true);break
     case 'start':return commit(()=>{s=M.initial();home()})
     case 'newPerson':$('#members').insertAdjacentHTML('beforeend',memberInputs({name:'',colour:$$('.member').length%8,id:M.uid()}));$('.member:last-child input').focus();break
@@ -440,12 +517,15 @@ async function act(b){
       const list=s.chores.filter(x=>x.category===c.category),all=list.every(x=>x.status==='active')
       return commit(()=>list.forEach(x=>x.status=all?'inactive':'active'))
     }
-    case 'finish':requestStorage();return commit(()=>{s.setup=0;home()},'Your board is ready')
+    case 'finish':requestStorage();return commit(()=>{s.week=M.cycle(M.today(s));s.setup=0;home()},'Your board is ready')
     case 'close':close();break
     case 'undo':{
       if(!undo)return
       const u=undo
-      return commit(()=>{s=u.data},'Change undone',{all:u.all,activity:false})
+      if(!M.contains(u.data.week,M.today(u.data))){
+        undo=null;render();return toast('The previous cycle has ended. Choose a new reset date instead.')
+      }
+      return commit(()=>{s=u.data},'Change undone',{all:!!u.all,activity:false,exact:true})
     }
     case 'log':return log(r,extra)
     case 'editEvent':{
@@ -475,7 +555,7 @@ async function act(b){
     case 'edit':editor(c);break
     case 'duplicate':editor(c,true);break
     case 'status':return commit(()=>c.status=extra,'Chore '+(extra==='active'?'activated':extra==='inactive'?'deactivated':'archived'),{undo:true})
-    case 'bring':return commit(()=>{M.bring(s,c);home()},'Added to this week',{undo:true})
+    case 'bring':return commit(()=>{M.bring(s,c);home()},'Added to this cycle',{undo:true})
     case 'more':historyLimit+=60;render();break
     case 'person':editMember(M.person(s,id));break
     case 'order':return commit(()=>{
@@ -484,7 +564,7 @@ async function act(b){
     },'Order updated',{undo:true,activity:false})
     case 'backup':backup();break
     case 'restore':$('#restore').click();break
-    case 'confirmRestore':requestStorage();return commit(()=>{s=imported;home()},'Backup restored',{all:true,activity:false})
+    case 'confirmRestore':requestStorage();return commit(()=>{M.roll(imported);s=imported;home()},'Backup restored',{all:true,activity:false,exact:true})
     case 'install':if(installPrompt){await installPrompt.prompt();installPrompt=null;b.remove()}break
   }
 }
@@ -492,6 +572,9 @@ document.addEventListener('submit',e=>{
   e.preventDefault()
   const f=e.target,data={}
   new FormData(f).forEach((v,k)=>data[k]=v)
+  if(f.id==='cycle'&&data.resetDate===s.week.reset)return close()
+  if(f.id==='cycle')return commit(()=>{M.setReset(s,data.resetDate);visibleOffset=null},'Next reset · '+dateLabel(data.resetDate),{undo:true})
+  if(f.id==='target')return commit(()=>M.setTarget(s,f.dataset.id,+data.count),'Cycle target updated',{undo:true})
   if(f.id==='family')family(f,data)
   if(f.id==='editor')saveChore(f,data)
   if(f.id==='completion')saveCompletion(f,data)
@@ -499,6 +582,7 @@ document.addEventListener('submit',e=>{
   if(f.id==='person')savePerson(f,data)
 })
 document.addEventListener('input',e=>{
+  if(e.target.name==='resetDate')previewCycle(e.target.value)
   if(e.target.id==='query'){query=e.target.value;$('#results').innerHTML=results()}
 })
 document.addEventListener('change',e=>{
@@ -593,14 +677,21 @@ document.addEventListener('click',e=>{
   else if(e.target===overlay)close()
 })
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e})
-async function checkWeek(){
+async function checkCycle(){
   if(!s||busy||drag||document.hidden)return
   try{
-    if(M.monday(M.today(s))===s.week.start)return
+    const today=M.today(s)
+    if(M.contains(s.week,today)){
+      if(renderedDay!==today&&page==='board'&&!s.setup&&overlay.hidden){
+        visibleOffset=null
+        render()
+      }
+      return
+    }
+    visibleOffset=null
     busy=true
-    if(s.demo)s=M.example()
-    else if(M.roll(s))await DB.save(s,true)
-    undo=null;close();render(true);toast('A new week has started.')
+    if(M.roll(s)&&!s.demo)await DB.save(s,'merge')
+    undo=null;close();render(true);toast('A new cycle has started.')
   }catch(e){fatal(e)}finally{busy=false}
 }
 async function boot(){
@@ -613,11 +704,11 @@ async function boot(){
   try{
     await DB.open()
     s=await DB.read()||M.example()
-    if(!s.demo&&M.roll(s))await DB.save(s,true)
+    if(!s.demo&&M.roll(s))await DB.save(s,'merge')
     render()
-    document.addEventListener('visibilitychange',checkWeek)
-    window.addEventListener('pageshow',checkWeek)
-    setInterval(checkWeek,15000)
+    document.addEventListener('visibilitychange',checkCycle)
+    window.addEventListener('pageshow',checkCycle)
+    setInterval(checkCycle,15000)
   }catch(e){fatal(e)}
 }
 boot()

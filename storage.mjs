@@ -1,4 +1,4 @@
-import {clock,iso,date,plus,monday,columns} from './model.mjs'
+import {clock,validDay,plus,monday,columns,contains} from './model.mjs'
 
 // A revision check and the data replacement share one serialised transaction.
 // Closed weeks are kept separately to avoid rewriting years of history on a tap.
@@ -14,7 +14,28 @@ export function open(){
     req.onsuccess=()=>{db=req.result;resolve()}
   })
 }
-export function read(){
+// Migrate by adding boundaries to the existing boards in place. In particular,
+// do not rebuild the open board from the catalogue or recalculate past records.
+function migrate(s){
+  if(s.format!==1)throw Error('Unsupported household format. Please update Home Rhythm.')
+  for(const w of [s.week,...s.archives]){
+    if(!validDay(w.start)||monday(w.start)!==w.start)throw Error('Invalid weekly board date.')
+    w.reset=plus(w.start,7)
+  }
+  s.format=2
+  return s
+}
+export async function read(){
+  const s=await load()
+  if(s&&s.format!==2){
+    migrate(s)
+    // Same stores and version. The existing revision guard prevents an old tab
+    // writing stale data. A failed transaction leaves every original row intact.
+    await save(s,'merge')
+  }
+  return s
+}
+function load(){
   return new Promise((resolve,reject)=>{
     const t=db.transaction(['home','weeks'])
     const meta=t.objectStore('home').get('current'),history=t.objectStore('weeks').getAll()
@@ -38,19 +59,23 @@ export function save(s,all=false){
       if((check.result||0)!==revision){conflict=true;t.abort();return}
       h.put(revision+1,'rev')
       h.put({rev:revision+1,home},'current')
-      if(all){weeks.clear();for(const w of archives)weeks.put(w)}
+      if(all){
+        if(all!=='merge')weeks.clear()
+        for(const w of archives)weeks.put(w)
+      }
     }
   })
 }
 export function validate(s){
   function check(x){if(!x)throw Error('This is not a valid Home Rhythm backup. No data was changed.')}
   const str=x=>typeof x==='string'
-  const day=x=>str(x)&&/^\d{4}-\d\d-\d\d$/.test(x)&&iso(date(x))===x
+  const day=validDay
   const validID=x=>str(x)&&/^[a-zA-Z0-9-]+$/.test(x)&&!(x in {})&&!['pool','other','later'].includes(x)
   function unique(list){
     check(Array.isArray(list)&&list.every(a=>validID(a.id))&&new Set(list.map(a=>a.id)).size===list.length)
   }
-  check(s&&s.format===1&&!s.demo&&!s.setup&&str(s.name)&&s.name.trim()&&str(s.zone)&&Array.isArray(s.archives))
+  check(s&&(s.format===1||s.format===2)&&!s.demo&&!s.setup&&str(s.name)&&s.name.trim()&&str(s.zone)&&Array.isArray(s.archives))
+  if(s.format===1)migrate(s)
   clock(s.zone)
   unique(s.members);unique(s.chores)
   check(s.members.some(p=>p.active))
@@ -67,18 +92,21 @@ export function validate(s){
     check(day(c.due)&&day(c.created)&&owners.includes(c.owner)&&str(c.description)&&str(c.notes)&&['active','inactive','archived'].includes(c.status))
   }
   const seen=new Set()
-  let start=s.week.start
+  let boundary=null
   for(const w of [s.week,...s.archives]){
-    check(day(w.start)&&w.start===start&&monday(start)===start&&start>='1900-01-01'&&typeof w.activity==='boolean')
+    check(day(w.start)&&day(w.reset)&&w.start>='1900-01-01'&&w.start<w.reset&&typeof w.activity==='boolean')
+    check(boundary===null||w.reset===boundary)
+    boundary=w.start
     unique(w.rows)
     for(const r of w.rows){
       rule(r)
+      if(r.cycleTarget!==undefined)check(r.kind==='weekly'&&r.cycleTarget===r.n)
       check(owners.includes(r.owner)&&(!r.laterOn||day(r.laterOn)))
       if(r.deferred)check(day(r.deferred.date)&&['Unfinished','Deliberate'].includes(r.deferred.reason)&&Number.isInteger(r.deferred.outstanding))
       unique(r.events)
       const marked=new Set()
       for(const e of r.events){
-        check(!seen.has(e.id)&&str(e.when)&&/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/.test(e.when)&&day(e.when.slice(0,10))&&monday(e.when.slice(0,10))===start)
+        check(!seen.has(e.id)&&str(e.when)&&/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/.test(e.when)&&day(e.when.slice(0,10))&&contains(w,e.when.slice(0,10)))
         check(owners.includes(e.by)&&!['pool','later'].includes(e.by)&&str(e.helper)&&str(e.who)&&str(e.ownerName)&&str(e.zone))
         rule(e.rule);check(e.rule.id===r.id)
         seen.add(e.id);marked.add(e.when.slice(0,10))
@@ -89,7 +117,6 @@ export function validate(s){
         check(new Set(r.events.map(e=>e.slot)).size===r.events.length)
       }
     }
-    start=plus(start,-7)
   }
   check(s.week.rows.every(r=>columns(s).includes(r.owner)))
   return s

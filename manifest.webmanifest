@@ -1,7 +1,7 @@
 {
   "name": "Home Rhythm",
   "short_name": "Home Rhythm",
-  "description": "A shared weekly household chore board",
+  "description": "A shared household chore board with flexible planning cycles",
   "lang": "en-AU",
   "start_url": "./",
   "scope": "./",
