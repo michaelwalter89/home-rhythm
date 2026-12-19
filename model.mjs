@@ -28,7 +28,49 @@ export function clock(zone,at=new Date()){
 }
 export const today=s=>clock(s.zone).slice(0,10)
 export const active=s=>s.members.filter(m=>m.active)
-export const columns=s=>['pool',...active(s).map(m=>m.id),'other','later']
+// Allocation destinations are independent of who can record a completion.
+export const responsibilities=s=>['pool',...active(s).map(m=>m.id),...(s.showOther===false?[]:['other'])]
+export const columns=s=>[...responsibilities(s),'later']
+export const reservedName=name=>name.trim().toLowerCase()==='other'
+function releaseAssignments(s,id){
+  // Only change current placement and defaults. Completion snapshots and
+  // archived boards still refer to the original person and allocation.
+  for(const c of s.chores)if(c.owner===id)c.owner='pool'
+  for(const r of s.week.rows)if(r.owner===id){
+    if(finished(r,s.week))r.completedOwner=id
+    r.owner='pool'
+  }
+}
+export function setOther(s,show){
+  if(!show)releaseAssignments(s,'other')
+  s.showOther=show
+}
+export function removeMember(s,id){
+  const m=person(s,id)
+  if(!m||!m.active)throw Error('Choose an active household member.')
+  if(active(s).length===1)throw Error('Keep at least one active household member.')
+  releaseAssignments(s,id)
+  m.active=false
+}
+export function saveMember(s,id,name,colour,reactivate=false){
+  const m=id?person(s,id):null
+  if(id&&!m)throw Error('This member could not be found.')
+  name=name.trim()
+  if(reservedName(name))throw Error('Other is reserved for external helpers. Choose a different name.')
+  if(!name||s.members.some(p=>p!==m&&p.name.toLowerCase()===name.toLowerCase()))throw Error('Use a distinct name for each person.')
+  if(m){
+    m.name=name
+    m.colour=colour
+    if(reactivate)m.active=true
+  }else s.members.push({id:uid(),name,colour,active:true})
+}
+export function reorderMember(s,id,step){
+  const members=active(s),i=members.findIndex(p=>p.id===id)
+  if(i<0||!members[i+step])return
+  const a=s.members.indexOf(members[i]),b=s.members.indexOf(members[i+step])
+  s.members[a]=members[i+step]
+  s.members[b]=members[i]
+}
 export const person=(s,id)=>s.members.find(m=>m.id===id)
 export const label=(s,id)=>({pool:'Unallocated',other:'Other',later:'Not this cycle'})[id]||(person(s,id)||{}).name||'Unknown'
 export const chore=(s,id)=>s.chores.find(c=>c.id===id)
@@ -38,7 +80,7 @@ export const freq=c=>({daily:'Daily',weekly:c.n+(c.n===1?' time':' times')+' per
  interval:'Every '+(c.n===1?'':c.n+' ')+c.unit+(c.n===1?'':'s')})[c.kind]
 export function initial(zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'){
   const day=clock(zone).slice(0,10)
-  return {format:2,zone,name:'',members:[],chores:catalogue(day),showTime:true,archives:[],
+  return {format:2,zone,name:'',members:[],chores:catalogue(day),showTime:true,showOther:true,archives:[],
     week:cycle(day),demo:false,setup:1}
 }
 export function events(s,id){
@@ -97,12 +139,14 @@ export function sync(s,dates=lastDates(s)){
     if(r.kind==='weekly')packSlots(r)
     r.retired=c.status!=='active'
     r.again=!!(!r.retired&&r.kind==='interval'&&c.kind==='interval'&&r.events.length&&next&&next<=end)
+    if(r.completedOwner&&!finished(r,w))delete r.completedOwner
   }
   w.rows=w.rows.filter(r=>keep.has(r.id))
 }
 export function move(s,id,owner,before,day=today(s)){
   const w=s.week,r=row(w,id)
   if(!r||!columns(s).includes(owner)||before===id)return
+  if(owner!==r.owner)delete r.completedOwner
   if(owner!==r.owner)r.laterOn=owner==='later'?day:''
   r.owner=owner
   w.rows.splice(w.rows.indexOf(r),1)
@@ -151,6 +195,10 @@ function closeCycle(s,dates){
     const next=due(s,chore(s,r.id),dates)
     if(!r.events.length&&next>=w.reset&&!r.early)r.outside=true
     if(r.again&&next>=w.reset)r.again=false
+  }
+  for(const r of w.rows)if(r.completedOwner){
+    if(finished(r,w))r.owner=r.completedOwner
+    delete r.completedOwner
   }
   finishWeek(w)
   s.archives.unshift(w)

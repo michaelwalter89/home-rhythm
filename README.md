@@ -11,6 +11,13 @@ A household chore board for one shared device. Try the example board or choose *
 3. In the Chrome menu, select **Add to Home screen** and then **Install**, or choose **Install app** if shown.
 4. Open the app from its icon. Test offline access by switching on flight mode and reopening it.
 
+## The board and household members
+
+- Drag a card by its six dots. Drop it anywhere in a column, including the blank space below the last card. Tap the dots for a list of destinations.
+- In **Settings → People**, tap a person and choose **Remove from household**. Confirm to move their cards to Unallocated and clear default assignments. Completed cards stay ticked and past records keep their attribution. You can reactivate someone under **Inactive members**. At least one member must remain active.
+- **Other (member)** identifies a previously added person named Other. You can remove this member independently of the built-in Other column. Choose a different name if you reactivate them.
+- Choose **Show Other column** during setup or under **Settings → Household**. Tap **Save settings** after changing preferences. Existing households start with this column enabled. Hiding it returns its cards to Unallocated and clears its default assignments. Showing it again gives you an empty column. You can always select Other when recording who completed a chore.
+
 ## Planning cycles
 
 Tap **Next reset** on the board to choose a date. The reset happens at the start of that date in the household time zone. To include Friday, choose Saturday. Changing this date preserves the current assignments, ticks and history. Each following cycle lasts seven calendar days unless you change it again.
@@ -22,7 +29,7 @@ Tap **Next reset** on the board to choose a date. The reset happens at the start
 
 ## Updating a previous installation
 
-Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. The **Next reset** button identifies the new version. Keep the same browser profile and site address. Clearing site data can delete your board.
+Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 6**. Keep the same browser profile and site address. Clearing site data can delete your board.
 
 The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. The new app accepts both the original weekly backups and the new cycle backups.
 

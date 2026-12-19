@@ -20,7 +20,9 @@ const nav={board:'Chore board',library:'Chore library',history:'History',setting
 let s,page='board',busy=false,undo=null,timer,backFocus,installPrompt,offline=false
 let query='',filter='all',category='',who='',period='',historyMode='events',historyLimit=60
 const get=id=>M.chore(s,id),current=id=>M.row(s.week,id),label=id=>M.label(s,id)
-const people=()=>M.active(s).map(m=>[m.id,m.name])
+const displayName=m=>M.reservedName(m.name)?m.name+' (member)':m.name
+const destination=id=>M.person(s,id)?displayName(M.person(s,id)):label(id)
+const people=()=>M.active(s).map(m=>[m.id,displayName(m)])
 const group=id=>M.person(s,id)?'c'+M.person(s,id).colour:id
 const badge=id=>`<span class="badge ${group(id)}">${M.person(s,id)?esc(Array.from(label(id))[0].toUpperCase()):icon(id,19)}</span>`
 const heading=(title,actions='',subtitle='')=>`<div class="heading"><div><h1>${esc(title)}</h1>${subtitle}</div><div class="actions">${actions}</div></div>`
@@ -141,11 +143,11 @@ function boardView(){
   const title=heading('This cycle',tools,'<span class="dates">'+range(s.week)+'</span>'+reset)
   const lanes=M.columns(s).map(id=>{
     const rows=s.week.rows.filter(r=>r.owner===id)
-    return `<section class="lane ${group(id)}" data-lane="${id}" aria-label="${esc(label(id))}">
-      <div class="lanehead">${badge(id)}<h2>${esc(label(id))}</h2><span>${rows.length}</span></div>
+    return `<section class="lane ${group(id)}" data-lane="${id}" aria-label="${esc(destination(id))}">
+      <div class="lanehead">${badge(id)}<h2>${esc(destination(id))}</h2><span>${rows.length}</span></div>
       <div class="stack">${rows.map(card).join('')}${!rows.length?button('empty:'+id,icon('plus',17)+(id==='pool'?'Add chore':'Move a chore here'),'empty'):''}</div></section>`
   }).join('')
-  return title+`<div class="board" aria-label="Cycle chores">${lanes}</div>`+
+  return title+`<div class="board" aria-label="Cycle chores"><div class="lanes">${lanes}</div></div>`+
     (!s.week.rows.length?`<p class="hint">Nothing due this cycle. ${button('page:library','Browse the chore library','text')}</p>`:'')
 }
 function indicator(r,e,key,caption='',highlight=false,disabled=false){
@@ -195,13 +197,13 @@ function card(r){
 }
 function chooser(r){
   const peers=s.week.rows.filter(a=>a.owner===r.owner),i=peers.indexOf(r)
-  modal('Move '+r.name,`<div class="choices">${M.columns(s).map(id=>button('place:'+r.id+':'+id,badge(id)+esc(label(id))+(r.owner===id?icon('tick'):''),'choice')).join('')}</div>
+  modal('Move '+r.name,`<div class="choices">${M.columns(s).map(id=>button('place:'+r.id+':'+id,badge(id)+esc(destination(id))+(r.owner===id?icon('tick'):''),'choice')).join('')}</div>
     <div class="actions">${button('shift:'+r.id+':-1',icon('up')+'Move up','outline','',i?'':'disabled')}${button('shift:'+r.id+':1',icon('down')+'Move down','outline','',i<peers.length-1?'':'disabled')}</div>`)
 }
 function place(id,owner,before){
   const r=current(id)
   if(!r)return
-  const msg=r.owner===owner?'Order updated':'Moved to '+label(owner)
+  const msg=r.owner===owner?'Order updated':'Moved to '+destination(owner)
   return commit(()=>M.move(s,id,owner,before),msg,{undo:true})
 }
 
@@ -251,7 +253,7 @@ function nextDue(c){
   return d?fmt(d,true):'Complete'
 }
 function activityLine({event:e}){
-  const name=e.helper||label(e.by)
+  const name=e.helper||e.who||label(e.by)
   return button('editEvent:'+e.id,badge(e.by)+`<div><strong>${esc(e.rule.name)}</strong>
     <small>${esc(name)} · ${fmt(e.when.slice(0,10),true)}, ${esc(e.when.slice(11))}${e.rule.minutes?' · '+e.rule.minutes+' min':''}</small>
     <small>${esc(M.freq(e.rule))} · Assigned to ${esc(e.ownerName)}</small></div>`+icon('edit',17),'item')
@@ -268,7 +270,7 @@ function defLine({r}){
 function detail(c){
   const r=current(c.id),history=M.events(s,c.id),defs=deferrals(c.id)
   const details=[['Category',c.category],['Frequency',M.freq(c)],['Time per occurrence',c.minutes?c.minutes+' min':'Unspecified'],
-    ['Responsible',r?label(r.owner):'Off the board'],['Default',label(c.owner)],['Last completed',fmt(M.latest(s,c.id),true)],
+    ['Responsible',r?destination(r.owner):'Off the board'],['Default',destination(c.owner)],['Last completed',fmt(M.latest(s,c.id),true)],
     ['Next due',nextDue(c)],['Created',fmt(c.created,true)],['Status',statusText(c)]]
   const info=details.map(([key,val])=>`<dt>${key}</dt><dd>${esc(val)}</dd>`).join('')
   modal(c.name,`<div class="actions">${button('edit:'+c.id,icon('edit')+'Edit','primary')}
@@ -300,7 +302,7 @@ function editor(source,duplicate=false,placeIn=''){
     ${select('unit','Unit',[['day','Days'],['week','Weeks'],['month','Months']],c.unit)}</div>
     <div class="two">${field('due','Initial due date',c.due,'type="date" min="1900-01-01" max="9999-12-31" required')}
     ${field('minutes','Minutes (optional)',c.minutes,'type="number" min="1" max="10080"')}</div>
-    ${select('owner','Default responsibility',[['pool','Unallocated'],...people(),['other','Other']],c.owner)}
+    ${select('owner','Default responsibility',M.responsibilities(s).map(id=>[id,destination(id)]),c.owner)}
     ${source&&!duplicate&&current(source.id)?'<small>A new default applies at the next reset. Use Move to change this cycle’s allocation. Changing frequency type after a completion also takes effect at the next reset.</small>':''}
     ${s.setup?'':select('status','Status',[['active','Active'],['inactive','Inactive'],['archived','Archived']],c.status)}
     <details ${c.notes||c.description?'open':''}><summary>Description and notes</summary>
@@ -358,12 +360,12 @@ function historyPage(){
   const weeks=[s.week,...s.archives]
   const controls=`<div class="filters"><select id="historyMode" aria-label="History view">${options([['events','Completions'],['deferrals','Deferrals'],['weeks','Planning cycles']],historyMode)}</select>
   <select id="period" aria-label="Cycle">${options([['','All cycles'],...weeks.map(w=>[w.start,range(w)+(!w.activity?' · No activity':'')])],period)}</select>
-  ${historyMode==='events'?`<select id="who" aria-label="Completed by">${options([['','Everyone'],...s.members.map(m=>[m.id,m.name+(m.active?'':' (inactive)')]),['other','Other']],who)}</select>`:''}</div>`
+  ${historyMode==='events'?`<select id="who" aria-label="Completed by">${options([['','Everyone'],...s.members.map(m=>[m.id,displayName(m)+(m.active?'':' (inactive)')]),['other','Other']],who)}</select>`:''}</div>`
   const match=w=>!period||w.start===period
   let content
   if(historyMode==='weeks'){
     content=weeks.filter(match).map(w=>`<details class="panel" ${period||w===s.week?'open':''}><summary>${range(w)} · ${!w.activity?'No recorded activity':w===s.week?'Current':'Archived'}</summary>
-      ${w.rows.map(r=>`<div class="item"><div><strong>${esc(r.name)}</strong><small>${esc(label(r.owner))} · ${M.freq(r)}${r.minutes?' · '+r.minutes+' min':''}</small>
+      ${w.rows.map(r=>`<div class="item"><div><strong>${esc(r.name)}</strong><small>${esc(destination(r.completedOwner||r.owner))} · ${M.freq(r)}${r.minutes?' · '+r.minutes+' min':''}</small>
       <small>${r.events.length} recorded of ${M.target(r,w)}${r.outside?' · Due later':r.deferred?' · '+r.deferred.reason+' · '+r.deferred.outstanding+' outstanding':r.retired?' · Paused':''}</small></div></div>`).join('')||'<p>No chores due.</p>'}
       </details>`).join('')
   }else{
@@ -374,12 +376,18 @@ function historyPage(){
   return heading('History')+controls+content
 }
 
+function otherPreference(){
+  return `<div class="otherPref"><label class="inline"><input type="checkbox" name="showOther" ${s.showOther!==false?'checked':''} aria-describedby="otherHelp">Show Other column</label>
+    <small id="otherHelp">Display a separate column for chores completed by friends, relatives, visitors or external helpers.</small>
+    <small class="otherWarning" hidden>Hiding this column returns its cards to Unallocated and clears its default assignments. Completions stay in History.</small></div>`
+}
 function setup(){
   if(s.setup===1)return `<main class="onboard"><p class="eyebrow">Step 1 of 2</p><h1>Who’s at home?</h1>
     <p>Give your household a name and add the people who share this board. You can make changes later.</p>
     <form id="family" class="panel">${field('name','Household name',s.name,'required maxlength="60" placeholder="Our home"')}
     <h3>Household members</h3><div id="members">${(s.members.length?s.members:[{name:'',colour:0,id:M.uid()}]).map(memberInputs).join('')}</div>
     ${button('newPerson',icon('plus')+'Add another person','text')}
+    ${otherPreference()}
     <footer>${submit('Choose chores')}</footer></form></main>`
   const selected=s.chores.filter(c=>c.status==='active').length
   return `<main class="onboard"><p class="eyebrow">Step 2 of 2</p><h1>Choose your chores</h1>
@@ -402,26 +410,33 @@ function memberInputs(m){
 function family(f,data){
   const members=$$('.member',f).map(a=>({id:a.dataset.member,name:$('input',a).value.trim(),colour:+$('select',a).value,active:true}))
   if(!data.name.trim()||!members.length||members.some(p=>!p.name))return toast('Please enter a household name and at least one person.')
+  if(members.some(m=>M.reservedName(m.name)))return toast('Other is reserved for external helpers. Choose a different name.')
   if(new Set(members.map(p=>p.name.toLowerCase())).size!==members.length)return toast('Use distinct names to tell people apart.')
   return commit(()=>{
     s.name=data.name.trim();s.members=members;s.setup=2
+    M.setOther(s,!!data.showOther)
     for(const c of s.chores)if(!M.columns(s).includes(c.owner))c.owner='pool'
     window.scrollTo(0,0)
   })
 }
 function settings(){
+  const active=M.active(s),inactive=s.members.filter(m=>!m.active)
   const zones=Intl.supportedValuesOf?Intl.supportedValuesOf('timeZone'):['Australia/Melbourne','Australia/Sydney','Australia/Perth','Australia/Brisbane','Australia/Adelaide','Australia/Darwin','Australia/Hobart','Pacific/Auckland']
   return heading('Settings')+`<div class="settingsGrid"><div><section class="panel"><h2>Household</h2>
     <form id="prefs">${field('name','Household name',s.name,'required maxlength="60"')}
       ${field('zone','Time zone',s.zone,'required list="zones"')}<datalist id="zones">${options([...zones,'UTC'].map(z=>[z,z]))}</datalist>
       <small>Resets happen at the start of the selected date (12 am) in this time zone. Tap Next reset on the board to change it.</small>
       <label class="inline"><input type="checkbox" name="showTime" ${s.showTime?'checked':''}>Show minutes on cards</label>
+      ${otherPreference()}
       ${submit('Save settings')}</form></section>
-    <section class="panel"><h2>People</h2>${s.members.map((m,i)=>`<div class="librow">
-      ${button('person:'+m.id,badge(m.id)+esc(m.name)+(m.active?'':' (inactive)')+icon('edit',16),'item')}
+    <section class="panel"><h2>People</h2>${active.map((m,i)=>`<div class="librow">
+      ${button('person:'+m.id,badge(m.id)+esc(displayName(m))+icon('edit',16),'item')}
       ${button('order:'+m.id+':-1',icon('up'),'round','Move '+m.name+' up',i?'':'disabled')}
-      ${button('order:'+m.id+':1',icon('down'),'round','Move '+m.name+' down',i<s.members.length-1?'':'disabled')}</div>`).join('')}
-      ${button('person',icon('plus')+'Add person','text')}</section></div>
+      ${button('order:'+m.id+':1',icon('down'),'round','Move '+m.name+' down',i<active.length-1?'':'disabled')}</div>`).join('')}
+      ${button('person',icon('plus')+'Add person','text')}
+      ${inactive.length?`<details class="inactive"><summary>Inactive members (${inactive.length})</summary>
+        ${inactive.map(m=>`<div class="librow">${button('person:'+m.id,badge(m.id)+esc(displayName(m))+icon('edit',16),'item')}
+          ${button('reactivate:'+m.id,'Reactivate','text','Reactivate '+m.name)}</div>`).join('')}</details>`:''}</section></div>
     <div><section class="panel"><h2>Data and backups</h2>
       <p>${s.demo?'This example resets on reload. Set up your home to save changes.':'Your household lives in this browser on this device. Clearing site data, losing the tablet or changing web addresses can leave you without your records.'}</p>
       <p>Save a backup regularly and keep it somewhere private. Restoring replaces all current data.</p>
@@ -432,25 +447,32 @@ function settings(){
       ${installPrompt?button('install','Install app','primary'):''}
       <p>Drag the six dots to move a card, or tap them to pick a column. Tap a tick to correct a record. A named person’s tick saves straight away. Use Edit to change who did it.</p>
       <p>Move a chore to Not this cycle to defer it. Only cycles with recorded changes count towards deferrals.</p>
+      <small>Home Rhythm · Version 6</small>
     </section></div></div>`
 }
-function editMember(m){
+function editMember(m,reactivate=false){
   const id=m?m.id:'',colour=m?m.colour:s.members.length%8
-  modal(m?'Edit person':'Add person',`<form id="person" data-id="${id}">
+  const last=m&&m.active&&M.active(s).length===1
+  modal(reactivate?'Reactivate member':m?'Edit person':'Add person',`<form id="person" data-id="${id}" data-reactivate="${reactivate}">
     ${field('name','Name',m?m.name:'','required maxlength="40"')}
+    ${m&&M.reservedName(m.name)?'<small>This is a household member. The built-in Other column is separate. Choose a different name to save changes.</small>':''}
     ${select('colour','Colour',colours.map((c,i)=>[i,c]),colour,'class="tint c'+colour+'"')}
-    ${m?`<label class="inline"><input name="active" type="checkbox" ${m.active?'checked':''}>Active member</label><small>Deactivation keeps history and returns this person’s allocation to Unallocated.</small>`:''}
-    <footer>${submit('Save person')}</footer></form>`)
+    <footer>${submit(reactivate?'Reactivate member':'Save person')}</footer>
+    ${m&&m.active?`<div class="membership">${button('askRemove:'+id,'Remove from household','danger','',last?'disabled':'')}
+      ${last?'<small>Keep at least one active household member. Add or reactivate someone first.</small>':''}</div>`:''}
+    </form>`)
+}
+function confirmRemoval(m){
+  if(!m||!m.active||M.active(s).length===1)return toast('Keep at least one active household member.')
+  modal('Remove '+m.name+' from the household?',`<p>Current cards will move to Unallocated and default assignments will be cleared. All ticks and history will stay saved.</p>
+    <p>You can reactivate ${esc(m.name)} under Inactive members.</p>
+    ${M.reservedName(m.name)?'<p>The built-in Other column will be unchanged.</p>':''}
+    <footer>${button('close','Cancel','outline')}${button('removeMember:'+m.id,'Remove from household','confirmRemoval')}</footer>`)
 }
 function savePerson(f,d){
-  const m=M.person(s,f.dataset.id),active=!m||!!d.active,name=d.name.trim()
-  if(!active&&!M.active(s).some(p=>p!==m))return toast('Keep at least one person active.')
-  if(!name||s.members.some(p=>p!==m&&p.name.toLowerCase()===name.toLowerCase()))return toast('Use a distinct name for each person.')
-  return commit(()=>{
-    const updated={name,active,colour:+d.colour}
-    if(m)Object.assign(m,updated)
-    else s.members.push({id:M.uid(),...updated})
-  },'Person saved',{undo:true,activity:false})
+  const reactivate=f.dataset.reactivate==='true'
+  return commit(()=>M.saveMember(s,f.dataset.id,d.name,+d.colour,reactivate),
+    reactivate?'Member reactivated':'Person saved',{undo:true,activity:false})
 }
 function savePrefs(d){
   try{M.clock(d.zone.trim())}catch{return toast('Choose a valid time zone such as Australia/Melbourne.')}
@@ -460,6 +482,7 @@ function savePrefs(d){
   return commit(()=>{
     s.name=d.name.trim();s.zone=d.zone.trim();s.showTime=!!d.showTime
     M.roll(s)
+    M.setOther(s,!!d.showOther)
   },'Settings saved',{all:next>=s.week.reset,activity:false})
 }
 function backup(){
@@ -542,7 +565,7 @@ async function act(b){
     case 'empty':{
       if(id==='pool')return editor()
       if(!s.week.rows.length)return editor(null,false,id)
-      modal('Move to '+label(id),button('addHere:'+id,icon('plus')+'Add chore here','primary')+s.week.rows.map(x=>button('place:'+x.id+':'+id,esc(x.name),'item')).join(''))
+      modal('Move to '+destination(id),button('addHere:'+id,icon('plus')+'Add chore here','primary')+s.week.rows.map(x=>button('place:'+x.id+':'+id,esc(x.name),'item')).join(''))
       break
     }
     case 'shift':{
@@ -558,10 +581,14 @@ async function act(b){
     case 'bring':return commit(()=>{M.bring(s,c);home()},'Added to this cycle',{undo:true})
     case 'more':historyLimit+=60;render();break
     case 'person':editMember(M.person(s,id));break
-    case 'order':return commit(()=>{
-      const i=s.members.findIndex(p=>p.id===id)
-      s.members.splice(i+Number(extra),0,s.members.splice(i,1)[0])
-    },'Order updated',{undo:true,activity:false})
+    case 'askRemove':confirmRemoval(M.person(s,id));break
+    case 'removeMember':return commit(()=>M.removeMember(s,id),'Member removed. History kept.',{activity:false,undo:true})
+    case 'reactivate':{
+      const m=M.person(s,id)
+      if(M.reservedName(m.name))return editMember(m,true)
+      return commit(()=>M.saveMember(s,id,m.name,m.colour,true),'Member reactivated',{activity:false,undo:true})
+    }
+    case 'order':return commit(()=>M.reorderMember(s,id,Number(extra)),'Order updated',{undo:true,activity:false})
     case 'backup':backup();break
     case 'restore':$('#restore').click();break
     case 'confirmRestore':requestStorage();return commit(()=>{M.roll(imported);s=imported;home()},'Backup restored',{all:true,activity:false,exact:true})
@@ -587,6 +614,10 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',e=>{
   const el=e.target,v=el.value
+  if(el.name==='showOther'&&el.form.id==='prefs'){
+    const assigned=s.chores.some(c=>c.owner==='other')||s.week.rows.some(r=>r.owner==='other')
+    $('.otherWarning',el.form).hidden=el.checked||!assigned
+  }
   if(el.name==='kind')repeatFields()
   if(el.name==='by')$('#helper').hidden=v!=='other'
   if(el.name==='colour')el.className='tint c'+v
@@ -617,7 +648,14 @@ document.addEventListener('keydown',e=>{
 // Only the grip captures touch. The remainder of every card scrolls normally.
 let drag=null,suppressClick=0
 function targetAt(d){
-  const hit=document.elementFromPoint(d.x,d.y),lane=hit&&hit.closest('.lane')
+  // Pointer capture keeps events on the grip. Use the release coordinates,
+  // including over empty space and behind transient undo notifications.
+  const board=d.board,box=board.getBoundingClientRect()
+  const inside=d.x>=box.left&&d.x<box.left+board.clientWidth&&d.y>=box.top&&d.y<box.top+board.clientHeight
+  const lane=inside&&$$('.lane',board).find(el=>{
+    const r=el.getBoundingClientRect()
+    return d.x>=r.left&&d.x<r.right
+  })
   document.querySelectorAll('.over,.before').forEach(n=>n.classList.remove('over','before'))
   if(!lane)return null
   lane.classList.add('over')
@@ -631,7 +669,7 @@ function targetAt(d){
 }
 function autoScroll(){
   if(!drag||!drag.clone)return
-  const board=$('.board'),rect=board.getBoundingClientRect()
+  const board=drag.board,rect=board.getBoundingClientRect()
   const speed=(p,start,end)=>p<start+36?-10:p>end-36?10:0
   const x=speed(drag.x,rect.left,rect.right),y=speed(drag.y,rect.top,rect.bottom)
   if(x||y){board.scrollLeft+=x;board.scrollTop+=y;targetAt(drag)}
@@ -642,7 +680,7 @@ document.addEventListener('pointerdown',e=>{
   if(!grip||!e.isPrimary||e.button!==0||busy||drag)return
   const card=grip.closest('.card'),rect=card.getBoundingClientRect()
   grip.setPointerCapture(e.pointerId)
-  drag={card,rect,pointer:e.pointerId,sx:e.clientX,sy:e.clientY}
+  drag={card,rect,board:card.closest('.board'),pointer:e.pointerId,sx:e.clientX,sy:e.clientY}
 })
 document.addEventListener('pointermove',e=>{
   const d=drag
@@ -650,6 +688,7 @@ document.addEventListener('pointermove',e=>{
   d.x=e.clientX;d.y=e.clientY
   if(!d.clone){
     if(Math.abs(d.x-d.sx)+Math.abs(d.y-d.sy)<7)return
+    notice.hidden=true
     d.clone=d.card.cloneNode(true);d.clone.classList.add('floating')
     d.clone.style.width=d.rect.width+'px'
     document.body.appendChild(d.clone);d.card.classList.add('dragging')
@@ -663,11 +702,12 @@ function endDrag(e){
   if(!d||e.pointerId!==d.pointer)return
   drag=null
   if(!d.clone)return
-  const target=targetAt(d)
+  d.x=e.clientX;d.y=e.clientY
+  const target=e.type==='pointerup'&&targetAt(d)
   d.clone.remove();d.card.classList.remove('dragging')
   document.querySelectorAll('.over,.before').forEach(n=>n.classList.remove('over','before'))
   suppressClick=Date.now()+350
-  if(e.type==='pointerup'&&target)place(d.card.dataset.id,target.owner,target.before)
+  if(target)place(d.card.dataset.id,target.owner,target.before)
 }
 for(const kind of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(kind,endDrag)
 document.addEventListener('click',e=>{

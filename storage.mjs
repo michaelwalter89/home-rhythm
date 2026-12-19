@@ -27,11 +27,13 @@ function migrate(s){
 }
 export async function read(){
   const s=await load()
-  if(s&&s.format!==2){
-    migrate(s)
+  if(s&&(s.format!==2||s.showOther===undefined)){
+    const legacy=s.format!==2
+    if(legacy)migrate(s)
+    if(s.showOther===undefined)s.showOther=true
     // Same stores and version. The existing revision guard prevents an old tab
     // writing stale data. A failed transaction leaves every original row intact.
-    await save(s,'merge')
+    await save(s,legacy?'merge':false)
   }
   return s
 }
@@ -76,6 +78,8 @@ export function validate(s){
   }
   check(s&&(s.format===1||s.format===2)&&!s.demo&&!s.setup&&str(s.name)&&s.name.trim()&&str(s.zone)&&Array.isArray(s.archives))
   if(s.format===1)migrate(s)
+  if(s.showOther===undefined)s.showOther=true
+  check(typeof s.showOther==='boolean')
   clock(s.zone)
   unique(s.members);unique(s.chores)
   check(s.members.some(p=>p.active))
@@ -89,6 +93,7 @@ export function validate(s){
   }
   for(const c of s.chores){
     rule(c)
+    check(s.showOther||c.owner!=='other')
     check(day(c.due)&&day(c.created)&&owners.includes(c.owner)&&str(c.description)&&str(c.notes)&&['active','inactive','archived'].includes(c.status))
   }
   const seen=new Set()
@@ -100,6 +105,7 @@ export function validate(s){
     unique(w.rows)
     for(const r of w.rows){
       rule(r)
+      if(r.completedOwner!==undefined)check(owners.includes(r.completedOwner)&&!['pool','later'].includes(r.completedOwner))
       if(r.cycleTarget!==undefined)check(r.kind==='weekly'&&r.cycleTarget===r.n)
       check(owners.includes(r.owner)&&(!r.laterOn||day(r.laterOn)))
       if(r.deferred)check(day(r.deferred.date)&&['Unfinished','Deliberate'].includes(r.deferred.reason)&&Number.isInteger(r.deferred.outstanding))
