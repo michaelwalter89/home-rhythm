@@ -1,0 +1,22 @@
+name: Daily Health browser checks
+on:
+  push:
+    branches: [qa/daily-health-12]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python -m venv "$RUNNER_TEMP/qa"
+          source "$RUNNER_TEMP/qa/bin/activate"
+          pip install playwright
+          export CHROMIUM_PATH="$(command -v google-chrome)"
+          python -u tests/maintenance.py
+          if [ -f tests/daily-health.mjs ]; then node tests/daily-health.mjs; fi
+          if [ -f tests/daily-health.py ]; then python -u tests/daily-health.py; fi
