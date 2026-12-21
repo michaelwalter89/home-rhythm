@@ -158,10 +158,15 @@ def check(context, url, site):
     expect(p.locator('#notice')).to_be_hidden()
     assert card('Named').locator('[aria-checked=true]').inner_text().strip()=='Lunch'
     ticks('Named').nth(3).tap()
+    expect(card('Named')).to_contain_text('2/4')
     for box in ticks('Named').all():
+        expect(box).to_be_visible()
         size=box.bounding_box()
         assert size['width']>=44 and size['height']>=44
+    p.set_viewport_size({'width':720,'height':960})
     assert p.evaluate('document.body.scrollWidth<=innerWidth')
+    assert card('Named').evaluate('c=>c.scrollWidth<=c.clientWidth')
+    p.set_viewport_size({'width':1024,'height':740})
     edit('One')
     p.check('#xPlan [name=hidden]')
     save('#xPlan')
@@ -201,6 +206,12 @@ def check(context, url, site):
     expect(p.locator('.panel')).to_contain_text('After work')
     p.get_by_role('button',name='Next day').tap()
     expect(p.locator('.panel h2')).to_have_text('1 completion')
+    p.select_option('#xFilters [name=period]','all')
+    expect(p.locator('.panel').first).to_contain_text('After work')
+    tap(p,'xTab:1')
+    expect(p.locator('#xFilters [name=period]')).to_have_value('')
+    tap(p,'page:exercise')
+    expect(p.locator('.marked')).to_have_count(1)
     print('PASS offline date changes, closed midnight, scheduled weekdays and daily history')
 
 
