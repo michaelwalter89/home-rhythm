@@ -1,3 +1,5 @@
+import {dailyHealth} from './daily-health-ui.mjs'
+import {onDay,pending,dayView} from './health.mjs'
 import * as M from './model.mjs'
 import {icon} from './icons.mjs'
 
@@ -11,7 +13,8 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
   const item=health?'routine':'activity',log=health?'completion':'session'
   const recordTitle=health?'Record completion':'Record session'
   const savedMessage=health?'Completion saved':'Session saved'
-  let filters={},limit=60
+  const daily=health&&dailyHealth(X,{state,esc,button,field,select,heading,fmt,badge,group,people,destination,modal,toast,commit,render})
+  let filters={},limit=60,historyDay=''
   const sessions=n=>n+' '+log+(n===1?'':'s')
   const measurements=(v,show=true)=>[show&&v.minutes&&v.minutes+' min',v.km&&v.km+' km'].filter(Boolean).join(' · ')
   const summary=(r,w)=>{
@@ -61,6 +64,7 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
       ${button('xMove:'+p.id,icon('grip',21),'grip','Reorder '+p.name)}</div>${checks(r)}</article>`
   }
   function board(){
+    if(health)return daily.board()
     const s=state()
     const lanes=people().map(([id,name])=>{
       const plans=X.visible(s,id),personal=s[key].plans.filter(p=>p.member===id)
@@ -102,13 +106,13 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
       ${editing?'<strong>'+esc(destination(member))+'</strong>':select('member','Plan for',choices,member)}
       ${field('name',health?'Routine name':'Activity name',p?.name||a?.name,'required maxlength="100"')}
       ${a?'':categoryField('Custom')}
-      ${select('frequency','Frequency',Object.entries(X.kinds),kind)}
+      ${health?daily.fields(p):`${select('frequency','Frequency',Object.entries(X.kinds),kind)}
       <div data-frequency="count">${field('count','Times per week',p?.kind==='count'?p.n:'','type="number" inputmode="numeric" required min="1" max="999"')}
         <small>Shorter or longer cycles keep this number. Tap the card and choose Adjust target to change this cycle only.</small>
         ${editing&&X.match(s.week,p.member,p.activity)?.cycleTarget?'<small>A separate target is set for this cycle.</small>':''}</div>
       <div data-frequency="days" class="xDays">${[1,2,3,4,5,6,0].map(i=>`<label class="inline"><input type="checkbox" name="days" value="${i}" ${p?.days.includes(i)?'checked':''}>${weekdays[i]}</label>`).join('')}</div>
       <div data-frequency="date">${field('date','Date this cycle',p?.date||M.today(s),`type="date" required min="${s.week.start}" max="${M.lastDay(s.week)}"`)}</div>
-      <label class="inline"><input type="checkbox" name="recurring" ${!p||p.recurring?'checked':''}>Repeat in future cycles</label>
+      <label class="inline"><input type="checkbox" name="recurring" ${!p||p.recurring?'checked':''}>Repeat in future cycles</label>`}
       ${amounts(p)}${notes(copy?'':p?.notes)}
       <div class="otherPref"><label class="inline"><input type="checkbox" name="hidden" ${p?.hidden?'checked':''}>Hide from the shared board</label>
         <small>Anyone using this device can still open Hidden plans, the library or History. Backups include hidden data.</small></div>
@@ -135,6 +139,17 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
     if(moving)return modal('Reorder '+p.name,`<div class="actions">
       ${button('xShift:'+p.id+':-1',icon('up')+'Move up','outline','',i?'':'disabled')}
       ${button('xShift:'+p.id+':1',icon('down')+'Move down','outline','',i<peers.length-1?'':'disabled')}</div>${copy}`)
+    if(health){
+      const day=M.today(s),view=dayView(s,p,day)
+      return modal(p.name,`<strong>${esc(destination(p.member))}</strong><p>${esc(daily.description(p))}</p>
+        ${p.notes?'<p class="notes">'+esc(p.notes)+'</p>':''}
+        ${p.active&&onDay(p,day)?daily.checks(p,view,day):''}
+        <div class="actions">${button('xEdit:'+p.id,pending(p)?'Choose daily schedule':'Edit plan','outline')}
+        ${button('xPause:'+p.id,p.active?'Pause':'Resume','text')}${copy}</div>
+        <h3>Today · ${fmt(day,true)}</h3>
+        ${view.events.slice().sort(newest).map(sessionLine).join('')||'<p>No completions recorded.</p>'}
+        ${button('xSession:'+p.id,icon('plus')+'Record completion','text')}`)
+    }
     const info=[schedule(p),r?.cycleTarget&&r.cycleTarget+' this cycle',measurements(p)&&'Planned '+measurements(p),!p.recurring&&'This cycle only'].filter(Boolean)
     modal(p.name,`<strong>${esc(destination(p.member))}</strong><p>${esc(info.join(' · '))}</p>
       ${p.notes?'<p class="notes">'+esc(p.notes)+'</p>':''}
@@ -154,13 +169,15 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
       ${participants}
       ${field('when','Date and time',e?.when||now,`type="datetime-local" required min="${(s.archives.at(-1)||s.week).start}T00:00" max="${now}"`)}
       <small>${esc(e?.zone||s.zone)}${e?.estimate?' · Planned '+e.estimate+' min':''}</small>
+      ${health?(e?esc(e.occasion||''):'<div data-checks></div>'):''}
       ${amounts(e,true)}${notes(e?.notes)}
       <footer>${e?button('xRemove:'+e.id,'Remove '+log,'danger'):''}${submit('Save '+log)}</footer></form>`)
+    if(health&&!e)daily.change(document.querySelector('#xSession'))
   }
   const newest=(a,b)=>b.when.localeCompare(a.when)
   const activityOptions=()=>state()[key].activities.map(a=>[a.id,a.name]).sort((a,b)=>a[1].localeCompare(b[1]))
   function sessionLine(e){
-    const info=[fmt(e.when.slice(0,10),true)+' · '+e.when.slice(11),measurements(e)&&'Recorded '+measurements(e),e.estimate&&'Planned '+e.estimate+' min'].filter(Boolean)
+    const info=[health&&e.occasion,fmt(e.when.slice(0,10),true)+' · '+e.when.slice(11),measurements(e)&&'Recorded '+measurements(e),e.estimate&&'Planned '+e.estimate+' min'].filter(Boolean)
     return button('xEvent:'+e.id,`${badge(e.member)}<div><strong>${esc(e.name)} · ${esc(destination(e.member))}</strong>
       <small>${esc(info.join(' · '))}</small>${e.notes?'<small class="notes">'+esc(e.notes)+'</small>':''}</div>`+icon('edit',17),'item')
   }
@@ -168,7 +185,8 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
     const s=state(),all=[s.week,...s.archives],f=filters
     const year=Number(M.today(s).slice(0,4)),first=Number(all.at(-1).start.slice(0,4))
     const pick=(key,label,pairs)=>select(key,label,pairs,f[key]||'')
-    const period=pick('period','Period',[['','All dates'],['cycle','Planning cycle'],['month','Month'],['year','Year'],['custom','Date range']])
+    const day=historyDay||M.today(s)
+    const period=pick('period','Period',[...(health?[['','Day'],['all','All dates']]:[['','All dates']]),['cycle','Planning cycle'],['month','Month'],['year','Year'],['custom','Date range']])
     const dates={
       cycle:()=>pick('cycle','Cycle',all.map(w=>[w.start,range(w)])),
       month:()=>field('month','Month',f.month,'type="month"'),
@@ -178,8 +196,9 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
     const controls=`<form id="xFilters" class="filters">
       ${pick('member','Person',[['','Everyone'],...s.members.map(m=>[m.id,destination(m.id)+(m.active?'':' (inactive)')])])}
       ${pick('activity',health?'Routine':'Activity',[['',health?'All routines':'All activities'],...activityOptions()])}
-      ${period}${dates[f.period]?.()||''}</form>`
-    const prefix=f.period==='month'?f.month:f.period==='year'?f.year:''
+      ${period}${dates[f.period]?.()||''}
+      ${health&&!f.period?daily.dateNav(day):''}</form>`
+    const prefix=health&&!f.period?day:f.period==='month'?f.month:f.period==='year'?f.year:''
     const from=prefix||(f.period==='custom'&&f.from)||'',to=prefix?prefix+'-99-99':(f.period==='custom'&&f.to)||'9999-12-31'
     const inRange=all.filter(w=>(f.period!=='cycle'||w.start===f.cycle)&&w.start<=to&&M.lastDay(w)>=from)
     const plans=inRange.flatMap(w=>X.rows(w).filter(r=>(!f.member||r.member===f.member)&&(!f.activity||r.activity===f.activity)).map(r=>({w,r})))
@@ -188,7 +207,7 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
     for(const e of list)freq.set(e.activity,(freq.get(e.activity)||0)+1)
     const total=measurements({minutes:totals(list,'minutes'),km:totals(list,'km')})
     const estimates=totals(list.filter(e=>!e.minutes),'estimate')
-    const planned=plans.filter(({r})=>!r.logOnly)
+    const planned=plans.filter(({r})=>!r.logOnly&&(!health||f.period&&!r.tracking))
     return controls+`<section class="panel"><h2>${sessions(list.length)}</h2>
       ${total?'<p>Recorded · '+total+'</p>':''}
       ${estimates?'<small>Planned only · '+estimates+' min for sessions without recorded time</small>':''}
@@ -201,6 +220,11 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
   }
   function change(el){
     const f=el.form
+    if(health&&['xPlan','xSession'].includes(f?.id))return daily.change(f)
+    if(health&&f?.id==='xFilters'&&el.name==='day'){
+      if(el.value&&el.validity.valid){historyDay=el.value===M.today(state())?'':el.value;limit=60;render()}
+      return
+    }
     if(f?.id==='xPlan'&&el.name==='frequency'){
       for(const box of f.querySelectorAll('[data-frequency]')){
         box.hidden=box.dataset.frequency!==el.value
@@ -226,17 +250,21 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
     if(f.id==='xPlan')return save(()=>{
       const activity=f.dataset.activity||X.editDefinition(s,'',d.name,d.category).id
       const member=id?X.plan(s,id).member:d.member
-      X.savePlan(s,id,member,activity,{name:d.name.trim(),kind:d.frequency,n:+d.count||1,days:all.getAll('days').map(Number),
-        date:d.date||'',recurring:d.frequency!=='date'&&!!d.recurring,active:id?X.plan(s,id).active:true,hidden:!!d.hidden,...measures})
+      X.savePlan(s,id,member,activity,{name:d.name.trim(),...(health?daily.rule(d,all):{kind:d.frequency,n:+d.count||1,days:all.getAll('days').map(Number),
+        date:d.date||'',recurring:d.frequency!=='date'&&!!d.recurring}),active:id?X.plan(s,id).active:true,hidden:!!d.hidden,...measures})
     },'Plan saved')
     if(f.id==='xSession'){
       const old=id&&X.find(s,id)
-      return save(()=>X.record(s,d.activity,old?[old.e.member]:all.getAll('participant'),{when:d.when,...measures},id),
+      return save(()=>X.record(s,d.activity,old?[old.e.member]:all.getAll('participant'),{when:d.when,...measures,slots:health?new Map(all.getAll('participant').map(m=>[m,d['slot-'+m]])):undefined},id),
         savedMessage,{all:(old&&old.w!==s.week)||d.when.slice(0,10)<s.week.start?'merge':false})
     }
   }
   const move=(id,owner,before)=>save(()=>X.move(state(),id,owner,before),'Order updated')
-  function act(a,id,extra){
+  function act(a,id,extra,element){
+    if(health&&a==='xDay'){
+      historyDay=id===M.today(state())?'':id;limit=60;return render()
+    }
+    if(health&&['xIntro','xAddLabel','xDropLabel','xDaily','xUncheck'].includes(a))return daily.action(a,id,extra,save,element)
     const s=state(),p=X.plan(s,id)
     switch(a){
       case 'xAdd':return library(id)
@@ -268,6 +296,6 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
       case 'xMore':limit+=60;return render()
     }
   }
-  function reset(){limit=60;filters={}}
+  function reset(){limit=60;filters={};historyDay=''}
   return {board,historyView,recordTitle,move,act,form,change,reset}
 }

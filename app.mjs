@@ -44,6 +44,7 @@ function close(){
   imported=null
   overlay.hidden=true;overlay.innerHTML='';app.removeAttribute('inert');document.body.classList.remove('locked')
   if(backFocus&&backFocus.isConnected)backFocus.focus({preventScroll:true})
+  if(!busy&&page==='health'&&s&&renderedDay!==M.today(s))checkCycle()
 }
 function toast(message,controls=''){
   clearTimeout(timer);notice.hidden=false;notice.innerHTML=`<span>${esc(message)}</span>${controls}`
@@ -104,6 +105,7 @@ function historyHeader(){
 }
 function render(reset=false){
   renderedDay=M.today(s)
+  scheduleHealthRefresh()
   const opened=$$("details[data-cat][open]").map(el=>el.dataset.cat),scroll=window.scrollY
   const board=$('.board'),left=board?board.scrollLeft:0,top=board?board.scrollTop:0
   const logo=`<div class="brand"><img src="./mark.svg" alt="">Home Rhythm</div>`
@@ -141,7 +143,7 @@ function cycleDialog(){
     ${field('resetDate','Next reset',s.week.reset,`type="date" required min="${M.plus(today,1)}" max="9999-12-24"`)}
     <small>Resets at 12 am at the start of the selected date in ${esc(s.zone)}. To include Friday, choose Saturday.</small>
     <div class="cyclePreview" id="cyclePreview" aria-live="polite"></div>
-    <p>Your allocations and ticks stay in place. Later cycles last seven days. Tap a card name to adjust its target.${s.exercise?.enabled||s.health?.enabled?' Weekly routine counts stay fixed. Daily and weekday plans follow the dates.':''}</p>
+    <p>Your allocations and ticks stay in place. Later cycles last seven days. Tap a card name to adjust its target.${s.exercise?.enabled?' Weekly Exercise counts stay fixed. Daily and weekday Exercise plans follow the dates.':''}</p>
     <footer>${button('close','Cancel','quiet')}${submit('Save reset date')}</footer>
   </form><div class="manualStart">${same?'<small>This cycle already starts today. You can start a new one tomorrow.</small>':button('startNow','Start a new cycle today','outline')}</div>`)
   previewCycle(s.week.reset)
@@ -611,7 +613,8 @@ function settings(){
       <p>Drag the six dots to move a card, or tap them to pick a column. Tap a tick to correct a record. A named person’s tick saves straight away. Use Edit to change who did it.</p>
       ${s.exercise?.enabled?'<p>In Exercise, tap a circle to record a session or the + on a card to record together. Tap the name to edit, pause or copy the plan.</p>':''}
       <p>Move a chore to Not this cycle to defer it. Only cycles with recorded changes count towards deferrals.</p>
-      ${s.health?.enabled||s.exercise?.enabled?'<p>Weekly counts stay the same in short or long cycles. Tap a plan name and choose Adjust target for this cycle only. Daily and weekday plans follow the actual dates.</p>':''}
+      ${s.exercise?.enabled?'<p>Weekly Exercise counts stay the same in short or long cycles. Tap a plan name and choose Adjust target for this cycle only. Daily and weekday plans follow the actual dates.</p>':''}
+      ${s.health?.enabled?'<p>Health starts fresh at midnight in your household time zone. Hidden plans are still visible in History and backups.</p>':''}
       <small>Home Rhythm · Version ${esc($('meta[name="application-version"]').content)}</small>
     </section></div></div>`
 }
@@ -733,7 +736,7 @@ async function act(b){
     notice.hidden=true
     return render()
   }
-  if(a.startsWith('x'))return selectedRoutine()?.act(a,id,extra)
+  if(a.startsWith('x'))return selectedRoutine()?.act(a,id,extra,b)
   const c=get(id),r=current(id)
   switch(a){
     case 'cycle':cycleDialog();break
@@ -940,12 +943,23 @@ document.addEventListener('click',e=>{
   else if(e.target===overlay)close()
 })
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e})
+let midnightTimer
+function scheduleHealthRefresh(){
+  clearTimeout(midnightTimer)
+  if(page!=='health'&&!(page==='history'&&historyKeys[historyTab]==='health'))return
+  // Re-evaluate the household clock at the next minute boundary near midnight.
+  // The existing pageshow / visibility checks cover sleep and background tabs.
+  const now=new Date(),clock=M.clock(s.zone,now)
+  const minutes=1440-Number(clock.slice(11,13))*60-Number(clock.slice(14))
+  const delay=Math.min(60,minutes)*60000-now.getSeconds()*1000-now.getMilliseconds()
+  midnightTimer=setTimeout(()=>{scheduleHealthRefresh();checkCycle()},delay+50)
+}
 async function checkCycle(){
   if(!s||busy||drag||document.hidden)return
   try{
     const today=M.today(s)
     if(M.contains(s.week,today)){
-      if(renderedDay!==today&&(page==='board'||!!routineViews[page])&&!s.setup&&overlay.hidden){
+      if(renderedDay!==today&&(page==='board'||!!routineViews[page]||page==='history'&&historyKeys[historyTab]==='health')&&!s.setup&&overlay.hidden){
         visibleOffset=null
         render()
       }

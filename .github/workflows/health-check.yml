@@ -12,11 +12,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - run: |
           python -m venv "$RUNNER_TEMP/qa"
           source "$RUNNER_TEMP/qa/bin/activate"
           pip install playwright
           export CHROMIUM_PATH="$(command -v google-chrome)"
+          export OLD_APP="$RUNNER_TEMP/baseline"
+          mkdir "$OLD_APP"
+          git archive 2cf0fb271f5a5c8043304aba9447e4cbe3430b34 | tar -x -C "$OLD_APP"
           python -u tests/maintenance.py
           if [ -f tests/daily-health.mjs ]; then node tests/daily-health.mjs; fi
           if [ -f tests/daily-health.py ]; then python -u tests/daily-health.py; fi
