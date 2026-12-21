@@ -1,4 +1,4 @@
-name: Daily Health browser checks
+name: Check live Health release
 on:
   push:
     branches: [qa/daily-health-12]
@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -18,9 +18,33 @@ jobs:
           source "$RUNNER_TEMP/qa/bin/activate"
           pip install playwright
           export CHROMIUM_PATH="$(command -v google-chrome)"
-          export OLD_APP="$RUNNER_TEMP/baseline"
-          mkdir "$OLD_APP"
-          git archive 2cf0fb271f5a5c8043304aba9447e4cbe3430b34 | tar -x -C "$OLD_APP"
-          python -u tests/maintenance.py
-          if [ -f tests/daily-health.mjs ]; then node tests/daily-health.mjs; fi
-          if [ -f tests/daily-health.py ]; then python -u tests/daily-health.py; fi
+          python -u - <<'PY'
+          import os
+          from playwright.sync_api import sync_playwright, expect
+          with sync_playwright() as pw:
+              b=pw.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'])
+              c=b.new_context(has_touch=True, is_mobile=True, viewport={'width':1024,'height':740}, timezone_id='Australia/Melbourne')
+              p=c.new_page()
+              errors=[]
+              p.on('pageerror',lambda e:errors.append(str(e)))
+              p.goto('https://michaelwalter89.github.io/home-rhythm/')
+              expect(p.get_by_text('Try the example board')).to_be_visible()
+              p.get_by_role('button',name='Settings',exact=True).tap()
+              expect(p.get_by_text('Home Rhythm · Version 12')).to_be_visible(timeout=15000)
+              expect(p.locator('#cacheState')).to_have_text('Offline files are ready.',timeout=30000)
+              print('PASS live app version and cache')
+              p.locator('#prefs [name=health]').check()
+              p.tap('#prefs [type=submit]')
+              p.tap('[data-act="page:health"]')
+              expect(p.locator('.dates')).to_contain_text('Today')
+              assert not p.locator('.resetDate').count()
+              print('PASS live Health tab, daily heading, synthetic example')
+              c.set_offline(True)
+              p.reload()
+              expect(p.locator('.board')).to_be_visible()
+              p.get_by_role('button',name='Settings',exact=True).tap()
+              expect(p.locator('#cacheState')).to_have_text('Offline files are ready.')
+              assert not errors,errors
+              print('PASS live cold offline reload')
+              b.close()
+          PY
