@@ -155,6 +155,7 @@ def check(context, url, site):
     save('#xPlan')
     ticks('Named').nth(1).tap()
     expect(card('Named')).to_contain_text('1/4')
+    expect(p.locator('#notice')).to_be_hidden()
     assert card('Named').locator('[aria-checked=true]').inner_text().strip()=='Lunch'
     ticks('Named').nth(3).tap()
     for box in ticks('Named').all():
@@ -180,9 +181,9 @@ def check(context, url, site):
     print('PASS touch, hidden, named, repeat, rapid duplicate, undo, target edit and full backup equality')
     context.set_offline(True)
     tap(p,'page:health')
+    # The household clock reaches midnight while the device is at 13:00 UTC.
     p.clock.set_fixed_time(datetime.fromisoformat('2026-12-22T00:00:02+11:00'))
-    p.evaluate('window.dispatchEvent(new Event("pageshow"))')
-    expect(p.locator('.dates')).to_contain_text('22 Dec')
+    expect(p.locator('.dates')).to_contain_text('22 Dec',timeout=20000)
     expect(card('Stretch')).to_contain_text('0/4')
     assert card('Named').count()==0
     ticks('Stretch').first.tap()

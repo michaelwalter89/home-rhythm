@@ -121,11 +121,14 @@ export function dailyHealth(X,{state,esc,button,field,select,heading,fmt,badge,g
     else if(a==='xDaily'){
       const [day,n]=extra.split(',')
       if(day!==today()){render();return toast('A new day has started. Please check today’s routine.')}
-      const opts={activity:false,exact:true,undo:true}
+      // The visible check is its own feedback and opens Undo. A floating
+      // notification here could cover the next check on a short tablet.
+      const p=X.plan(s,id)
+      const opts={activity:false,exact:true,undo:p.hidden}
       return commit(()=>{
-        const event=tick(s,X.plan(s,id),day,Number(n))
-        opts.edit='xEvent:'+event.id
-      },'Completion saved',opts)
+        const event=tick(s,p,day,Number(n))
+        if(p.hidden)opts.edit='xEvent:'+event.id
+      },p.hidden?'Completion saved':'',opts)
     }else if(a==='xUncheck'){
       const event=X.find(s,id)?.e
       if(!event)return render()

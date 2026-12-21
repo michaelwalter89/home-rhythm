@@ -252,7 +252,7 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
       const member=id?X.plan(s,id).member:d.member
       X.savePlan(s,id,member,activity,{name:d.name.trim(),...(health?daily.rule(d,all):{kind:d.frequency,n:+d.count||1,days:all.getAll('days').map(Number),
         date:d.date||'',recurring:d.frequency!=='date'&&!!d.recurring}),active:id?X.plan(s,id).active:true,hidden:!!d.hidden,...measures})
-    },'Plan saved')
+    },health&&!d.hidden?'':'Plan saved')
     if(f.id==='xSession'){
       const old=id&&X.find(s,id)
       return save(()=>X.record(s,d.activity,old?[old.e.member]:all.getAll('participant'),{when:d.when,...measures,slots:health?new Map(all.getAll('participant').map(m=>[m,d['slot-'+m]])):undefined},id),
