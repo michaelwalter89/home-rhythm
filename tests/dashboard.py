@@ -174,7 +174,7 @@ def check(context, url, site):
     expect(card('Routine')).to_contain_text('1/2')
     act('completed')
     card('Routine').locator('.grip').tap()
-    p.tap('[data-act$=":morning"]')
+    p.tap('#overlay [data-act$=":morning"]')
     expect(p.locator('[data-time=morning]')).to_contain_text('Routine')
     act('focus:b')
     expect(p.locator('.timeGroup h3')).to_have_text('Not allocated')

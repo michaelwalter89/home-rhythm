@@ -1,5 +1,13 @@
 # Home Rhythm maintenance log and changelog
 
+## 21 December 2026 · Version 15 to 16
+
+Reviewed main and gh-pages at abc3547. The Health board used one plan group even though it stored independent checks. Group the display and print rows by the saved occasion key, retaining the original check index. Recognised names override the old whole-plan group. Other labels use that group if configured. Individual display overrides take priority. No dosage, schedule, history or database migration.
+
+- Personal Health starts on All day. Auto is opt-in per person with editable household boundaries, local midnight, foreground refresh and a read-only earlier summary. All new fields are optional, validated and included in backups. Existing service worker scope and storage are unchanged.
+- Tested synthetic populated v11 and v15 upgrades, current and old backup equality, offline reopening, time changes with a UTC device and Melbourne household, both daylight saving transitions, named checks, quantities, undo, overrides, hidden plans, cycle changes, print grouping, A4 PDFs and stale tabs. Preserved the earlier record note and fixed narrow-screen button sizing during testing. Updated regression selectors for the split cards and new period controls.
+- Chromium touch emulation covered portrait and landscape. The older external suite returned the same 65/72 as v15, or 72/72 with its weekly Health fixture. Physical Android sleep and touch behaviour remain device checks. No real household data used.
+
 ## 21 December 2026 · Version 14 to 15
 
 Reviewed both release branches at 1c5dcc1. Added **Settings → Print plan** with local preview and native printing. A4 sheets use measured page breaks and repeated headings. Health requires an explicit selection, with optional exclusions. Hidden plans stay out. No new runtime dependencies or database changes. The worker caches both new modules and the print stylesheet.

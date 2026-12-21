@@ -481,3 +481,31 @@ button.confirmRemoval:not(:disabled):hover{background:#813c2a}
   #app.showBoard{height:100vh;height:100dvh}
   .board{flex:1 1 0;min-height:220px;max-height:none}
 }
+
+/* Personal Health periods */
+.personal .healthPage .viewStrip{display:grid;grid-template-columns:1fr auto 1fr}
+.personal .healthPage .viewStrip .dates{grid-row:1;grid-column:1}
+.personal .healthPage .completedToggle{justify-self:end}
+.onePeriod .healthTick{overflow-wrap:anywhere}
+.onePeriod .multi .cardname{min-height:44px;margin:0}
+.onePeriod .multi .line{padding-top:4px}
+.periods{display:flex;background:#eef1ea;padding:3px;gap:2px;border-radius:15px;max-width:100%}
+.periods button{min-height:44px;min-width:44px;color:var(--muted);font-size:.9rem;padding:4px 12px;font-weight:400}
+.periods [aria-pressed=true]{color:var(--green);background:white;font-weight:700;border-radius:12px}
+.personal .healthPage .stack.onePeriod{display:flex;gap:10px;align-items:stretch}
+.personal .onePeriod .timeGroup .groupCards{grid-template-columns:repeat(auto-fill,minmax(min(100%,318px),1fr))}
+.onePeriod summary,#healthHours summary{color:var(--green);font-size:.93rem;min-height:46px}
+.onePeriod .unassigned h3{display:none}
+.earlierList ul{margin:0 0 6px;padding-left:22px;overflow-wrap:anywhere}
+.earlierList,.onePeriod .muted{color:var(--muted);font-size:.93rem}
+.periodTimes,.occasionOptions,.customRow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:6px 12px;margin-top:10px}
+.occasionOptions,.customRow{grid-template-columns:repeat(2,minmax(0,1fr));overflow-wrap:anywhere}
+.occasionOptions label:not(.inline),.customRow>label{font-weight:400;font-size:.85rem}
+@media(max-width:820px){
+  .personal .healthPage .viewStrip{grid-template-columns:1fr auto}
+  .periods{grid-row:2;grid-column:1/-1;width:100%}
+  .periods button{flex:auto;padding-inline:3px;font-size:clamp(.75rem,3.6vw,.9rem)}
+}
+@media(max-width:490px){
+  .customRow,.occasionOptions{grid-template-columns:1fr}
+}

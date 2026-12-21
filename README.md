@@ -16,7 +16,7 @@ A household chore board with optional exercise and health plans for one shared d
 Choose a name above any board for a personal checklist. Switch between Chores, Exercise and Health as available. Tap **Household** to get back to the full board, Settings, History, library and add controls. Both views use the same local records. Anyone using the tablet can change views.
 
 - Completed cards disappear by default. **Show completed** counts finished cards on the current board for the selected person or household. Tap it to see crossed-out cards and tap a tick to correct it. **Hide completed** returns to the shorter list.
-- Chores and Exercise use the full current cycle target, including any adjustments. A chore due again in this cycle stays visible. Exercise plans without a target stay visible too. Health uses all of today's required checks. A partial card stays on the board.
+- Chores and Exercise use the full current cycle target, including any adjustments. A chore due again in this cycle stays visible. Exercise plans without a target stay visible too. Health hides a card once all its checks in that group are recorded. Other groups stay independent. A partial card stays on the board.
 - The selected person and completed-card preference are shared across modules and saved on this device. They are included in new backups. Older backups open in Household with completed cards hidden. An unavailable person falls back to Household.
 
 ## Print a monthly plan or save a PDF
@@ -89,7 +89,14 @@ Health follows the household time zone in Settings. Each person sees today's sch
 4. Tap each check independently. Tap a tick to undo or edit it. Tap the name to change the schedule. Previously recorded checks retain their original labels. Reducing a target or changing the tracking type keeps earlier records in History.
 5. In **History → Health**, use the day arrows or choose a date. Other period filters and older records remain available. **Record completion** lets you add a previous entry. Choose each person's check when applicable.
 
-**Time of day** groups each person's routines. Existing plans and new copies start in **Not allocated**. The other groups are **Breakfast / morning**, **Lunch** and **Dinner / evening**. Only groups with visible routines appear. Select a group when adding or editing a plan, drag the six dots to another visible group for that person, or tap the dots to choose any group. Grouping leaves the schedule, weekdays, occasions, amounts and recorded checks intact. A routine with several occasions stays on one card.
+### Health by time of day
+
+Select a person and open **Health**. The view starts on **All day**. Select **Auto** to follow the household clock, or **Morning**, **Lunch** or **Evening** to stay on that period until you choose another. The app remembers each person's selection. **Household** always shows all groups with visible checks.
+
+- Auto switches at 5 am, 11 am and 3 pm by default. Change the three start times under **Household → Settings → Personal Health display times** and tap **Save settings**. Evening continues to the morning boundary. At midnight the date and checks change to the new household day, even if Evening is still selected.
+- Expand **Not allocated** for checks without a group. The earlier-routines list is a read-only summary of unrecorded occasions from earlier periods today. Nothing carries over or gets rescheduled. Use **All day** to review the full plan and **Show completed** to correct a tick.
+- **Morning** and **Breakfast** appear under **Breakfast / morning**, **Lunch** under **Lunch**, and **Dinner** and **Bedtime** under **Dinner / evening**. Each occasion keeps its own check under the same routine. **Afternoon** and other unrecognised labels use the saved group if you set one, otherwise **Not allocated**. Routine names never determine display times.
+- Tap a routine name and **Edit plan** to change a display group for an individual occasion, including moving it to **Not allocated**. Choose **Use occasion** to follow the label again. For once or repeated checks choose **Time of day**. Drag the six dots or tap them to move a displayed card's checks as a group. These are filters only. No instructions, amounts, weekdays or existing checks change. Printed plans use the same grouping and cover all periods.
 
 **Amount per check** is optional. Enter your own quantity and unit (including mL) when adding or editing a Health routine. Each tick represents one occasion, even when the amount is greater than one. The same amount applies to each check on that personal plan. To remove it, clear the number and reset the unit to **Choose unit**.
 
@@ -113,11 +120,11 @@ Select **Hide from the shared board** in a plan to hide the card. Tap **Hidden p
 
 ## Updating a previous installation
 
-Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 15**. Keep the same browser profile and site address. Clearing site data can delete your board.
+Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 16**. Keep the same browser profile and site address. Clearing site data can delete your board.
 
 Settings checks the installed version and the list of cached app files. If an update is waiting, close all Home Rhythm tabs and windows, then reopen the app. If files are incomplete, stay online and save a backup. Avoid clearing site data.
 
-The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 15 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
+The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 16 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
 
 ## Your data
 
@@ -128,6 +135,8 @@ The page restricts scripts, connections and fonts to the same origin, allows bun
 ## Maintenance
 
 See the [maintenance log and changelog](MAINTENANCE.md). To run the multi-tab and offline regression checks with Python and Playwright for Chromium installed, run `python tests/maintenance.py` from the repository root. Run `node tests/daily-health.mjs`, `python tests/daily-health.py` and `python tests/health-amounts.py` for daily schedules and browser checks. For `tests/daily-health.py`, set `OLD_APP` to a Version 11 checkout to test a populated upgrade. Run `python tests/dashboard.py` with Node available, optionally setting `OLD_APP` to a Version 13 checkout for a real worker and database upgrade. Set `CHROMIUM_PATH` if using a local Chromium executable. The test uses a temporary site on localhost and a fresh browser context. Playwright is only required for development.
+
+For time-of-day groups, independent checks, daylight saving, offline transitions and custom settings, run `node tests/health-focus.mjs` and `python tests/health-focus.py`. The latter optionally accepts a Version 15 checkout in `OLD_APP` for the synthetic fixture.
 
 For printable plans, run `node tests/monthly.mjs` and `python tests/printing.py`. The latter uses Node, Python Playwright with Chromium and PyMuPDF to check real PDF output, print controls, offline previews and backup equality. These are development tools only.
 

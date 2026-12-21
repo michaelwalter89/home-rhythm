@@ -1,7 +1,7 @@
 // A read-only projection. Never roll the real board, even to print a future month.
 import * as M from './model.mjs'
 import * as E from './exercise.mjs'
-import Health,{timeGroups,timeOf,slots,onDay,pending,amountLabel} from './health.mjs'
+import Health,{timeGroups,timeOf,slotGroup,slots,onDay,pending,amountLabel} from './health.mjs'
 
 export const modules={chores:'Chores',exercise:'Exercise',health:'Health'}
 export const enabled=(s,key)=>key==='chores'||!!s[key]?.enabled
@@ -107,13 +107,13 @@ export function monthPlan(s,opts,today=M.today(s)){
             const amount=health&&amountLabel(event?event.plannedAmount:p.tracking?.amount)
             const label=slot.key==='once'?'':slot.label
             const detail=join([schedule(p),label,amount,measure(p)])
-            line(p,'day',detail,slot.key,group).marks.set(day,event?'done':'due')
+            line(p,'day',detail,slot.key,health?slotGroup(p,slot.key):group).marks.set(day,event?'done':'due')
           }
         }
         // An earlier check can survive a change of schedule or occasion.
         for(const e of events)if(!used.has(e)&&days.includes(when(e))){
           const detail=join(['Recorded',e.occasion,amountLabel(e.plannedAmount)])
-          line(p,'day',detail,e.id,group).marks.set(when(e),'done')
+          line(p,'day',detail,e.id,health?slotGroup(p,e.healthSlot):group).marks.set(when(e),'done')
         }
       }
       if(key==='chores'){

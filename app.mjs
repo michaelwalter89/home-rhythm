@@ -1,3 +1,4 @@
+import {defaultStarts,validStarts,periodAt,periods} from './health.mjs'
 import {printPlanner} from './print-plan.mjs'
 import {distribution} from './distribution.mjs'
 import {choreSearch} from './chore-search.mjs'
@@ -45,7 +46,7 @@ function close(){
   imported=null
   overlay.hidden=true;overlay.innerHTML='';app.removeAttribute('inert');document.body.classList.remove('locked')
   if(backFocus&&backFocus.isConnected)backFocus.focus({preventScroll:true})
-  if(!busy&&page==='health'&&s&&renderedDay!==M.today(s))checkCycle()
+  if(!busy&&page==='health'&&s)checkCycle()
 }
 function toast(message,controls=''){
   clearTimeout(timer);notice.hidden=false;notice.innerHTML=`<span>${esc(message)}</span>${controls}`
@@ -130,7 +131,10 @@ function changeView(change,view){
   return commit(change,'',{activity:false,exact:true,view})
 }
 function render(reset=false){
-  renderedDay=M.today(s)
+  const clock=M.clock(s.zone)
+  renderedDay=clock.slice(0,10)
+  renderedPeriod=page==='health'?periodAt(clock,s.health?.starts).current:''
+  const expanded=!reset?$$('.onePeriod details[open]').map(el=>el.className):[]
   scheduleHealthRefresh()
   const opened=$$("details[data-cat][open]").map(el=>el.dataset.cat),scroll=window.scrollY
   const board=$('.board'),left=board?board.scrollLeft:0,top=board?board.scrollTop:0
@@ -152,12 +156,16 @@ function render(reset=false){
       strip.scrollLeft=selected.offsetLeft-(strip.clientWidth-selected.offsetWidth)/2
     }
   }
+  for(const name of expanded){
+    const details=$('.onePeriod details.'+name)
+    if(details)details.open=true
+  }
   if($('.board')&&!reset){$('.board').scrollLeft=left;$('.board').scrollTop=top}
   if(s.setup===2&&opened.length){for(const el of $$("details[data-cat]"))el.open=opened.includes(el.dataset.cat);window.scrollTo(0,scroll)}
   if(page==='settings')checkOffline()
   if(reset)window.scrollTo(0,0)
 }
-let visibleOffset=null,renderedDay=''
+let visibleOffset=null,renderedDay='',renderedPeriod=''
 const dateLabel=d=>M.validDay(d)?M.weekday(d)+' '+fmt(d,d.slice(0,4)!==M.today(s).slice(0,4)):''
 function dayOffset(today){
   const last=Math.floor((M.lengthOf(s.week)-1)/14)*14
@@ -619,6 +627,13 @@ function family(f,data){
   })
 }
 const planner=printPlanner({state:()=>s,modal,button,select,esc,submit,toast})
+function healthHours(){
+  const starts=s.health?.starts||defaultStarts
+  return `<details id="healthHours" ${s.health?.enabled?'':'hidden'}><summary>Personal Health display times</summary>
+    <small>Auto uses these start times in your household time zone. Evening continues until morning. These filters leave routine schedules and records unchanged.</small>
+    <fieldset class="periodTimes" ${s.health?.enabled?'':'disabled'}>${['Morning','Lunch','Evening'].map((label,i)=>
+      field('period'+i,label+' starts',starts[i],'type="time" required')).join('')}</fieldset></details>`
+}
 function settings(){
   const active=M.active(s),inactive=s.members.filter(m=>!m.active)
   const zones=Intl.supportedValuesOf?Intl.supportedValuesOf('timeZone'):['Australia/Melbourne','Australia/Sydney','Australia/Perth','Australia/Brisbane','Australia/Adelaide','Australia/Darwin','Australia/Hobart','Pacific/Auckland']
@@ -632,6 +647,7 @@ function settings(){
         <small>Plan movement together or individually. Hiding Exercise keeps your plans and history.</small></div>
       <div class="otherPref"><label class="inline"><input type="checkbox" name="health" ${s.health?.enabled?'checked':''}>Show Health</label>
         <small>Choose personal routines and set your own targets. Hiding Health keeps your plans and history.</small></div>
+      ${healthHours()}
       ${submit('Save settings')}</form></section>
     <section class="panel"><h2>People</h2>${active.map((m,i)=>`<div class="librow">
       ${button('person:'+m.id,badge(m.id)+esc(displayName(m))+icon('edit',16),'item')}
@@ -684,6 +700,11 @@ function savePerson(f,d){
 function savePrefs(d){
   try{M.clock(d.zone.trim())}catch{return toast('Choose a valid time zone such as Australia/Melbourne.')}
   if(!d.name.trim())return toast('Enter a household name.')
+  const starts=[d.period0,d.period1,d.period2]
+  if(d.health&&!validStarts(starts)){
+    $('#healthHours').open=true
+    return toast('Choose increasing start times for morning, lunch and evening.')
+  }
   const next=M.clock(d.zone.trim()).slice(0,10)
   if(next<s.week.start)return toast('This time zone is still in the previous cycle. Try again after the cycle starts there.')
   return commit(()=>{
@@ -691,6 +712,7 @@ function savePrefs(d){
     M.roll(s)
     M.setOther(s,!!d.showOther)
     for(const t of M.trackers())if(!!s[t.key]?.enabled!==!!d[t.key])t.enable(s,!!d[t.key])
+    if(d.health&&(s.health.starts||starts.some((t,i)=>t!==defaultStarts[i])))s.health.starts=starts
     if(!s[historyKeys[historyTab]]?.enabled)historyTab=0
   },'Settings saved',{all:next>=s.week.reset,activity:false})
 }
@@ -784,6 +806,11 @@ async function act(b){
     case 'focus':
       if(id===focused()||id&&!M.person(s,id)?.active)return
       return changeView(()=>{if(id)s.focusMember=id;else delete s.focusMember},'person')
+    case 'period':{
+      const member=focused()
+      if(!member||page!=='health'||!periods.some(([key])=>key===id))return
+      return changeView(()=>{(s.health.views??={})[member]=id},'person')
+    }
     case 'completed':return changeView(()=>{s.showCompleted=!s.showCompleted},'completed')
     case 'cycle':cycleDialog();break
     case 'startNow':confirmCycle();break
@@ -814,8 +841,9 @@ async function act(b){
         undo=null;render();return toast('The previous cycle has ended. Choose a new reset date instead.')
       }
       return commit(()=>{
-        const {focusMember,showCompleted}=s
+        const {focusMember,showCompleted,health}=s
         s=u.data
+        if(s.health&&health?.views)s.health.views=health.views
         if(M.person(s,focusMember)?.active)s.focusMember=focusMember
         else delete s.focusMember
         if(showCompleted!==undefined)s.showCompleted=showCompleted
@@ -893,6 +921,9 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const el=e.target,v=el.value
   if(el.form?.id.startsWith('x'))return selectedRoutine()?.change(el)
+  if(el.name==='health'&&el.form.id==='prefs'){
+    $('#healthHours').hidden=$('#healthHours fieldset').disabled=!el.checked
+  }
   if(el.name==='showOther'&&el.form.id==='prefs'){
     const assigned=s.chores.some(c=>c.owner==='other')||s.week.rows.some(r=>r.owner==='other')
     $('.otherWarning',el.form).hidden=el.checked||!assigned
@@ -997,7 +1028,7 @@ function endDrag(e){
   d.clone.remove();d.card.classList.remove('dragging')
   document.querySelectorAll('.over,.before').forEach(n=>n.classList.remove('over','before'))
   suppressClick=performance.now()+350
-  if(target)(routineViews[page]?.move||place)(d.card.dataset.id,target.owner,target.before,target.time)
+  if(target)(routineViews[page]?.move||place)(d.card.dataset.id,target.owner,target.before,target.time,d.card.closest('.timeGroup')?.dataset.time)
 }
 for(const kind of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(kind,endDrag)
 // If the first tap hides a card, a second tap at the same spot must not
@@ -1009,34 +1040,32 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]')
   const card=b?.closest('.card')
   if(card&&e.detail&&!s.showCompleted&&b.matches('.indicator,.healthTick')){
-    const x=e.clientX,y=e.clientY
-    if(lastCheck&&now-lastCheck.at<350&&lastCheck.id!==card.dataset.id&&
+    const x=e.clientX,y=e.clientY,id=page==='health'?b.dataset.act:card.dataset.id
+    if(lastCheck&&now-lastCheck.at<350&&lastCheck.id!==id&&
        Math.hypot(x-lastCheck.x,y-lastCheck.y)<24)return
-    lastCheck={at:now,x,y,id:card.dataset.id}
+    lastCheck={at:now,x,y,id}
   }else lastCheck=null
   if(b)act(b).catch(error)
   else if(e.target===overlay)close()
 })
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e})
-let midnightTimer
+let healthTimer
 function scheduleHealthRefresh(){
-  clearTimeout(midnightTimer)
+  clearTimeout(healthTimer)
   if(page!=='health'&&!(page==='history'&&historyKeys[historyTab]==='health'))return
-  // Re-evaluate the household clock at the next minute boundary near midnight.
-  // The existing pageshow / visibility checks cover sleep and background tabs.
-  const now=new Date(),clock=M.clock(s.zone,now)
-  const minutes=1440-Number(clock.slice(11,13))*60-Number(clock.slice(14))
-  const delay=Math.min(60,minutes)*60000-now.getSeconds()*1000-now.getMilliseconds()
-  midnightTimer=setTimeout(()=>{scheduleHealthRefresh();checkCycle()},delay+50)
+  // Sample wall time again instead of adding hours across daylight saving changes.
+  healthTimer=setTimeout(()=>{scheduleHealthRefresh();checkCycle()},60050-Date.now()%60000)
 }
 async function checkCycle(){
   if(!s||busy||drag||document.hidden)return
   try{
-    const today=M.today(s)
+    const clock=M.clock(s.zone),today=clock.slice(0,10)
     if(M.contains(s.week,today)){
-      if(renderedDay!==today&&(page==='board'||!!routineViews[page]||page==='history'&&historyKeys[historyTab]==='health')&&!s.setup&&overlay.hidden){
+      const newDay=renderedDay!==today&&(page==='board'||!!routineViews[page]||page==='history'&&historyKeys[historyTab]==='health')
+      const newPeriod=page==='health'&&focused()&&renderedPeriod!==periodAt(clock,s.health.starts).current
+      if((newDay||newPeriod)&&!s.setup&&overlay.hidden){
         visibleOffset=null
-        render()
+        render(page==='health'&&(newDay||s.health.views?.[focused()]==='auto'))
       }
       return
     }

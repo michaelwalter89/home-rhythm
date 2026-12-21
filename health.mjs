@@ -16,6 +16,32 @@ const tracker=createTracker('health',{
 export const timeGroups=[['none','Not allocated'],['morning','Breakfast / morning'],['lunch','Lunch'],['evening','Dinner / evening']]
 export const timeOf=p=>p.timeGroup??'none'
 const validGroup=p=>p.timeGroup===undefined||timeGroups.some(([key])=>key===p.timeGroup)
+// Display preferences never participate in scheduling or slot identity.
+export const periods=[['auto','Auto'],['morning','Morning'],['lunch','Lunch'],['evening','Evening'],['all','All day']]
+export const defaultStarts=['05:00','11:00','15:00']
+export const validStarts=v=>Array.isArray(v)&&v.length===3&&v.every(t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t))&&v[0]<v[1]&&v[1]<v[2]
+export function periodAt(clock,starts=defaultStarts){
+  const time=clock.slice(11,16)
+  // Between midnight and morning the evening filter shows today's records.
+  if(time<starts[0])return {current:'evening',earlier:[]}
+  if(time<starts[1])return {current:'morning',earlier:[]}
+  if(time<starts[2])return {current:'lunch',earlier:['morning']}
+  return {current:'evening',earlier:['morning','lunch']}
+}
+const recognised=new Map([['label/morning','morning'],['label/breakfast','morning'],
+  ['label/lunch','lunch'],['label/dinner','evening'],['label/bedtime','evening']])
+export const slotGroup=(p,key)=>p.tracking?.groups?.[key]??recognised.get(key)??timeOf(p)
+export function moveGroup(p,source,target){
+  if(!timeGroups.some(([key])=>key===target))throw Error('Choose a time group.')
+  const checks=slots(p)
+  if(p.tracking?.mode!=='named'||!p.tracking.groups&&checks.every(c=>!recognised.has(c.key))){
+    p.timeGroup=target
+    return
+  }
+  // Drag just this displayed subset, leaving other occasions in their groups.
+  const moved=checks.filter(c=>slotGroup(p,c.key)===source)
+  for(const {key} of moved)(p.tracking.groups??={})[key]=target
+}
 export const presets=['Morning','Breakfast','Lunch','Afternoon','Dinner','Bedtime']
 export const amountUnits=['Quantity','mL','tablets','capsules','drops','sprays','puffs','scoops','mg','g','micrograms','units']
 // Keep the entered decimal exact. No calculations or conversions between units.
@@ -42,6 +68,12 @@ export const onDay=(p,date)=>!pending(p)&&(!p.tracking?.on||p.tracking.on===date
 export function validTracking(t){
   if(t?.amount!==undefined&&!validAmount(t.amount))return false
   if(!t||typeof t!=='object'||(t.datedTick!==undefined&&!M.validDay(t.datedTick))||(t.on!==''&&!M.validDay(t.on)))return false
+  if(t.groups!==undefined){
+    if(t.mode!=='named'||!Array.isArray(t.labels)||!t.labels.every(validLabel)||
+       !t.groups||typeof t.groups!=='object'||Array.isArray(t.groups))return false
+    const keys=new Set(t.labels.map(v=>'label/'+normal(v)))
+    if(!Object.entries(t.groups).every(([key,g])=>keys.has(key)&&timeGroups.some(([id])=>id===g)))return false
+  }
   if(t.mode==='once')return true
   if(t.mode==='repeat')return Number.isInteger(t.count)&&t.count>=2&&t.count<=99
   return t.mode==='named'&&Array.isArray(t.labels)&&t.labels.length>0&&t.labels.length<=99&&
@@ -60,19 +92,42 @@ function entries(s,member,activity,day){
 }
 export function dayView(s,p,day){
   const events=entries(s,p.member,p.activity,day)
-  const checks=slots(p).map(slot=>{
+  const checks=slots(p).map((slot,index)=>{
     const event=events.find(e=>e.healthSlot===slot.key||
       (!e.healthSlot&&(!p.tracking||p.tracking.datedTick===day)&&slot.key==='once'))
-    return {...slot,event}
+    return {...slot,event,index}
   })
   const count=checks.filter(c=>c.event).length
   return {checks,events,count,done:checks.length>0&&count===checks.length}
+}
+// Keep the original index. The first visible check may be the last slot.
+export function groupedChecks(s,p,day){
+  const groups=new Map()
+  const {events,checks}=dayView(s,p,day)
+  for(const check of checks){
+    const key=slotGroup(p,check.key)
+    if(!groups.has(key))groups.set(key,{checks:[],count:0,done:true})
+    const group=groups.get(key)
+    group.checks.push(check)
+    if(check.event)group.count++
+    else group.done=false
+  }
+  // Only unmatched older entries belong in the "Also recorded" note.
+  if(groups.size)groups.values().next().value.events=events.filter(e=>!checks.some(c=>c.event===e))
+  return groups
 }
 function savePlan(s,id,member,activity,rule){
   if(!validGroup(rule))throw Error('Choose a time group.')
   if(!validTracking(rule.tracking))throw Error('Choose a daily target or select distinct occasions.')
   if(rule.tracking.on&&rule.kind!=='daily')throw Error('Choose a single date or weekdays.')
   const old=id&&tracker.plan(s,id)
+  // Editing just a group must not reorder an older plan's custom labels.
+  if(old?.tracking?.mode==='named'&&rule.tracking.mode==='named'){
+    const labels=old.tracking.labels
+    if(labels.length===rule.tracking.labels.length&&labels.every(v=>rule.tracking.labels.includes(v))){
+      rule.tracking.labels=labels.slice()
+    }
+  }
   if(old?.tracking?.datedTick)rule.tracking.datedTick=old.tracking.datedTick
   if(old&&!old.tracking&&onDay(old,M.today(s))&&entries(s,member,activity,M.today(s)).some(e=>!e.healthSlot)){
     rule.tracking.datedTick=M.today(s)
@@ -117,6 +172,10 @@ function validate(s,check,unique){
   const valid=p=>validGroup(p)&&(p.tracking===undefined||validTracking(p.tracking)&&
     (p.kind==='daily'||p.kind==='days'&&!p.tracking.on))
   check(s.health.plans.every(valid))
+  const {starts,views}=s.health
+  check(starts===undefined||validStarts(starts))
+  check(views===undefined||views&&typeof views==='object'&&!Array.isArray(views)&&
+    Object.entries(views).every(([id,mode])=>M.person(s,id)&&periods.some(([k])=>mode===k)))
   check(s.health.dailyIntro===undefined||typeof s.health.dailyIntro==='boolean')
   for(const w of [s.week,...s.archives])for(const r of tracker.rows(w)){
     check(valid(r))

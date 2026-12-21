@@ -1,5 +1,5 @@
 import {dailyHealth} from './daily-health-ui.mjs'
-import {timeGroups,timeOf,onDay,pending,dayView,amountLabel} from './health.mjs'
+import {timeGroups,moveGroup,groupedChecks,onDay,pending,dayView,amountLabel} from './health.mjs'
 import * as M from './model.mjs'
 import {icon} from './icons.mjs'
 
@@ -138,19 +138,23 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
       <small>Your weekly target stays at ${p.n}. This change lasts until the next reset, even if you move the reset date. All completions stay saved.</small>
       <footer>${r.cycleTarget?button('xDefault:'+p.id,'Use weekly target','outline'):''}${submit('Save target')}</footer></form>`)
   }
-  function neighbours(s,p){
-    return X.visible(s,p.member).filter(other=>
-      (!health||timeOf(other)===timeOf(p)&&onDay(other,M.today(s)))&&(s.showCompleted||!complete(s,other)))
+  function neighbours(s,p,source){
+    return X.visible(s,p.member).filter(other=>{
+      if(!health)return s.showCompleted||!complete(s,other)
+      const day=M.today(s)
+      const view=onDay(other,day)&&groupedChecks(s,other,day).get(source)
+      return view&&(s.showCompleted||!view.done)
+    })
   }
-  function detail(p,moving=false){
+  function detail(p,moving=false,source=''){
     const s=state(),r=X.match(s.week,p.member,p.activity)
-    const peers=moving?neighbours(s,p):[],i=peers.indexOf(p)
+    const peers=moving?neighbours(s,p,source):[],i=peers.indexOf(p)
     const copy=people().some(([m])=>!X.hasPlan(s,m,p.activity))?button('xCopy:'+p.id,'Copy to another person','text'):''
-    if(moving)return modal('Reorder '+p.name,`<div class="actions">
+    if(moving)return modal('Reorder '+p.name,`<div class="actions" data-source="${source}">
       ${button('xShift:'+p.id+':-1',icon('up')+'Move up','outline','',i?'':'disabled')}
       ${button('xShift:'+p.id+':1',icon('down')+'Move down','outline','',i<peers.length-1?'':'disabled')}</div>
-      ${health?'<h3>Time of day</h3><div class="actions">'+timeGroups.map(([key,name])=>
-        button('xGroup:'+p.id+':'+key,name,'outline','',timeOf(p)===key?'disabled':'')).join('')+'</div>':''}${copy}`)
+      ${health?'<h3>Time of day for these checks</h3><div class="actions" data-source="'+source+'">'+timeGroups.map(([key,name])=>
+        button('xGroup:'+p.id+':'+key,name,'outline','',source===key?'disabled':'')).join('')+'</div>':''}${copy}`)
     if(health){
       const day=M.today(s),view=dayView(s,p,day)
       return modal(p.name,`<strong>${esc(destination(p.member))}</strong><p>${esc(daily.description(p))}</p>
@@ -271,14 +275,13 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
         savedMessage,{all:(old&&old.w!==s.week)||d.when.slice(0,10)<s.week.start?'merge':false})
     }
   }
-  function move(id,owner,before,time){
+  function move(id,owner,before,time,source){
     const s=state(),p=X.plan(s,id)
     if(!p||p.member!==owner)return
-    const regroup=health&&time&&time!==timeOf(p)
+    const regroup=health&&time&&time!==source
     return save(()=>{
       if(regroup){
-        if(!timeGroups.some(([key])=>key===time))throw Error('Choose a time group.')
-        p.timeGroup=time
+        moveGroup(p,source,time)
         X.refresh(s)
       }
       X.move(s,id,owner,before)
@@ -300,11 +303,11 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
       case 'xCopy':return editPlan(p.activity,'',p,true)
       case 'xLibrary':return editLibrary(X.definition(s,id))
       case 'xDetail':return detail(p)
-      case 'xMove':return detail(p,true)
-      case 'xGroup':if(health)return move(id,p.member,undefined,extra)
+      case 'xMove':return detail(p,true,extra)
+      case 'xGroup':if(health)return move(id,p.member,undefined,extra,element.parentElement.dataset.source)
       break
       case 'xShift':{
-        const peers=neighbours(s,p)
+        const peers=neighbours(s,p,element.parentElement.dataset.source)
         return move(id,p.member,peers[peers.indexOf(p)+(extra==='1'?2:-1)]?.id)
       }
       case 'xPause':return save(()=>{p.active=!p.active;X.refresh(s)},p.active?'Plan paused':'Plan resumed')

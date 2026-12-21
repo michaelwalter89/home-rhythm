@@ -154,19 +154,23 @@ def check(context, url, site):
     tap(p,'xAddLabel')
     p.fill('[name=custom]','After work')
     save('#xPlan')
-    ticks('Named').nth(1).tap()
-    expect(card('Named')).to_contain_text('1/4')
+    # One routine now has a card in each of its four display groups.
+    expect(card('Named')).to_have_count(4)
+    expect(ticks('Named')).to_have_count(4)
+    ticks('Named').filter(has_text='Lunch').tap()
+    expect(card('Named').locator('[aria-checked=true]')).to_have_count(1)
     expect(p.locator('#notice')).to_be_hidden()
     assert card('Named').locator('[aria-checked=true]').inner_text().strip()=='Lunch'
-    ticks('Named').nth(3).tap()
-    expect(card('Named')).to_contain_text('2/4')
+    ticks('Named').filter(has_text='After work').tap()
+    expect(card('Named').locator('[aria-checked=true]')).to_have_count(2)
+    expect(card('Named').locator('[aria-checked=false]')).to_have_count(2)
     for box in ticks('Named').all():
         expect(box).to_be_visible()
         size=box.bounding_box()
         assert size['width']>=44 and size['height']>=44
     p.set_viewport_size({'width':720,'height':960})
     assert p.evaluate('document.body.scrollWidth<=innerWidth')
-    assert card('Named').evaluate('c=>c.scrollWidth<=c.clientWidth')
+    assert card('Named').evaluate_all('cards=>cards.every(c=>c.scrollWidth<=c.clientWidth)')
     p.set_viewport_size({'width':1024,'height':740})
     edit('One')
     p.check('#xPlan [name=hidden]')
