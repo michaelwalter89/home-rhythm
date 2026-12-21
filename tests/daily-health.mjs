@@ -87,3 +87,36 @@ assert(dayView(s,a,next).done)
 assert.deepEqual(validate(M.copy(s)),s)
 assert.equal(M.clock('Australia/Melbourne',new Date('2026-10-03T14:00:00Z')),'2026-10-04T00:00')
 console.log('PASS legacy and dated plans, independent members, targets, slots, duplicates, undo, date and reset changes, manual split, archive preservation and backup validation')
+
+const {planAmount,amountLabel}=await import('../health.mjs')
+assert.equal(planAmount('',''),undefined)
+for(const [n,u] of [['0','mL'],['-1','units'],['','tablets'],['2',''],['5','unknown'],['1e2','mg']]){
+  assert.throws(()=>planAmount(n,u))
+}
+assert.equal(amountLabel(planAmount('1','tablets')),'1 tablet')
+assert.equal(amountLabel(planAmount('.5','mL')),'0.5 mL')
+const morning={labels:['Morning'],amount:planAmount('2','tablets')}
+set('named',morning)
+const time=next+'T10:45'
+const event=tick(s,a,next,0,time)
+assert.equal(amountLabel(event.plannedAmount),'2 tablets')
+assert.equal(dayView(s,a,next).checks.length,1)
+assert(dayView(s,a,next).done)
+assert.throws(()=>tick(s,a,next,0,time))
+set('named',{labels:['Morning'],amount:planAmount('1,25','mL')})
+Health.record(s,activity,['a'],{when:time,notes:'Edited'},event.id,time)
+assert.equal(amountLabel(event.plannedAmount),'2 tablets')
+assert.deepEqual(validate(M.copy(s)),s)
+const invalid=M.copy(s)
+invalid.health.plans[0].tracking.amount.unit='unknown'
+assert.throws(()=>validate(invalid))
+const damaged=M.copy(s)
+Health.find(damaged,event.id).e.plannedAmount.value='-1'
+assert.throws(()=>validate(damaged))
+const future='2026-12-24'
+assert.equal(amountLabel(tick(s,a,future,0,future+'T09:00').plannedAmount),'1.25 mL')
+set('once')
+assert(!a.tracking.amount)
+assert.equal(amountLabel(event.plannedAmount),'2 tablets')
+assert.deepEqual(validate(M.copy(s)),s)
+console.log('PASS optional amounts, decimals, one morning check, preserved past values and validation')

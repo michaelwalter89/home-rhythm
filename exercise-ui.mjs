@@ -1,5 +1,5 @@
 import {dailyHealth} from './daily-health-ui.mjs'
-import {onDay,pending,dayView} from './health.mjs'
+import {onDay,pending,dayView,amountLabel} from './health.mjs'
 import * as M from './model.mjs'
 import {icon} from './icons.mjs'
 
@@ -106,7 +106,7 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
       ${editing?'<strong>'+esc(destination(member))+'</strong>':select('member','Plan for',choices,member)}
       ${field('name',health?'Routine name':'Activity name',p?.name||a?.name,'required maxlength="100"')}
       ${a?'':categoryField('Custom')}
-      ${health?daily.fields(p):`${select('frequency','Frequency',Object.entries(X.kinds),kind)}
+      ${health?daily.fields(p,copy):`${select('frequency','Frequency',Object.entries(X.kinds),kind)}
       <div data-frequency="count">${field('count','Times per week',p?.kind==='count'?p.n:'','type="number" inputmode="numeric" required min="1" max="999"')}
         <small>Shorter or longer cycles keep this number. Tap the card and choose Adjust target to change this cycle only.</small>
         ${editing&&X.match(s.week,p.member,p.activity)?.cycleTarget?'<small>A separate target is set for this cycle.</small>':''}</div>
@@ -169,7 +169,7 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
       ${participants}
       ${field('when','Date and time',e?.when||now,`type="datetime-local" required min="${(s.archives.at(-1)||s.week).start}T00:00" max="${now}"`)}
       <small>${esc(e?.zone||s.zone)}${e?.estimate?' · Planned '+e.estimate+' min':''}</small>
-      ${health?(e?esc(e.occasion||''):'<div data-checks></div>'):''}
+      ${health?(e?esc([e.occasion,e.plannedAmount&&'Planned '+amountLabel(e.plannedAmount)].filter(Boolean).join(' · ')):'<div data-checks></div>'):''}
       ${amounts(e,true)}${notes(e?.notes)}
       <footer>${e?button('xRemove:'+e.id,'Remove '+log,'danger'):''}${submit('Save '+log)}</footer></form>`)
     if(health&&!e)daily.change(document.querySelector('#xSession'))
@@ -177,7 +177,7 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
   const newest=(a,b)=>b.when.localeCompare(a.when)
   const activityOptions=()=>state()[key].activities.map(a=>[a.id,a.name]).sort((a,b)=>a[1].localeCompare(b[1]))
   function sessionLine(e){
-    const info=[health&&e.occasion,fmt(e.when.slice(0,10),true)+' · '+e.when.slice(11),measurements(e)&&'Recorded '+measurements(e),e.estimate&&'Planned '+e.estimate+' min'].filter(Boolean)
+    const info=[health&&e.occasion,health&&e.plannedAmount&&'Planned '+amountLabel(e.plannedAmount),fmt(e.when.slice(0,10),true)+' · '+e.when.slice(11),measurements(e)&&'Recorded '+measurements(e),e.estimate&&'Planned '+e.estimate+' min'].filter(Boolean)
     return button('xEvent:'+e.id,`${badge(e.member)}<div><strong>${esc(e.name)} · ${esc(destination(e.member))}</strong>
       <small>${esc(info.join(' · '))}</small>${e.notes?'<small class="notes">'+esc(e.notes)+'</small>':''}</div>`+icon('edit',17),'item')
   }

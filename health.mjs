@@ -14,11 +14,30 @@ const tracker=createTracker('health',{
 // Cycles remain storage partitions only. A check belongs to a household date,
 // a person, an activity and an explicit slot, regardless of cycle length.
 export const presets=['Morning','Breakfast','Lunch','Afternoon','Dinner','Bedtime']
+export const amountUnits=['Quantity','mL','tablets','capsules','drops','sprays','puffs','scoops','mg','g','micrograms','units']
+// Keep the entered decimal exact. No calculations or conversions between units.
+function validAmount(a){
+  return a&&typeof a.value==='string'&&/^\d{1,9}(?:\.\d{1,6})?$/.test(a.value)&&
+    Number(a.value)>0&&amountUnits.includes(a.unit)
+}
+export function planAmount(value,unit){
+  value=value.trim().replace(',','.').replace(/^\./,'0.')
+  if(!value&&!unit)return
+  if(!validAmount({value,unit}))throw Error('Enter a positive amount and choose a unit, or leave both blank.')
+  return {value,unit}
+}
+export function amountLabel(a){
+  if(!a)return ''
+  if(a.unit==='Quantity')return 'Qty '+a.value
+  const unit=Number(a.value)===1?a.unit.replace(/s$/,''):a.unit
+  return a.value+' '+unit
+}
 const normal=s=>s.trim().toLowerCase()
 const validLabel=v=>typeof v==='string'&&v.trim()===v&&v.length>0&&v.length<=60
 export const pending=p=>!p.tracking&&['count','open'].includes(p.kind)
 export const onDay=(p,date)=>!pending(p)&&(!p.tracking?.on||p.tracking.on===date)&&tracker.scheduled(p,date)
 export function validTracking(t){
+  if(t?.amount!==undefined&&!validAmount(t.amount))return false
   if(!t||typeof t!=='object'||(t.datedTick!==undefined&&!M.validDay(t.datedTick))||(t.on!==''&&!M.validDay(t.on)))return false
   if(t.mode==='once')return true
   if(t.mode==='repeat')return Number.isInteger(t.count)&&t.count>=2&&t.count<=99
@@ -70,12 +89,15 @@ function record(s,activity,members,data,id='',now=M.clock(s.zone)){
         (e.healthSlot===slot.key||(!e.healthSlot&&(!p?.tracking||p.tracking.datedTick===day)&&slot.key==='once')))){
       throw Error('That check is already recorded for this day.')
     }
-    return slot
+    // A past entry cannot safely infer a previous plan from today's settings.
+    const amount=!old&&slot&&day===now.slice(0,10)?p?.tracking?.amount:null
+    return {slot,amount}
   })
   const saved=tracker.record(s,activity,members,data,id,now)
   saved.forEach((e,i)=>{
-    const slot=selected[i]
+    const {slot,amount}=selected[i]
     if(slot){e.healthSlot=slot.key;e.occasion=slot.label}
+    if(amount)e.plannedAmount={...amount}
   })
   return saved
 }
@@ -96,6 +118,7 @@ function validate(s,check,unique){
     check(valid(r))
     const seen=new Set()
     for(const e of r.events){
+      if(e.plannedAmount!==undefined)check(e.healthSlot&&validAmount(e.plannedAmount))
       if(e.healthSlot===undefined&&e.occasion===undefined)continue
       check(validLabel(e.occasion)&&(
         e.healthSlot==='once'&&e.occasion==='Once'||

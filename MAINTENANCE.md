@@ -1,5 +1,11 @@
 # Home Rhythm maintenance log and changelog
 
+## 21 December 2026 · Version 12 to 13
+
+Health now supports an optional user-entered amount per check. A quantity does not increase the number of daily checks. A copy for a different person leaves the amount blank. History preserves the planned amount at the time of a tick. No retrospective inference, unit conversions, default doses or changes to the database identifier and backup envelope.
+
+The repository model, maintenance and tablet browser tests passed, including populated v11 and v12 upgrades, decimal mL, quantities, undo, edits, restore and offline rollover. Seven old workspace tests used a retired weekly Health writer and failed on both the baseline and candidate. All 72 passed with legacy fixtures created using the earlier writer. No physical tablet or household records were used. Different amounts per occasion are outside this update.
+
 ## 21 December 2026 · Version 11 to 12
 
 Health now uses household dates independently of the Chores and Exercise planning dates. Plans can use one check, numbered repetitions or named occasions, with weekdays or a specific date. Health history opens on a day with previous and next controls. Tapping a recorded check opens edit and undo options.

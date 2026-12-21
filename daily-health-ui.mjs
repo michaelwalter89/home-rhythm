@@ -1,6 +1,6 @@
 import * as M from './model.mjs'
 import {icon} from './icons.mjs'
-import {presets,pending,onDay,dayView,slots,tick} from './health.mjs'
+import {presets,pending,onDay,dayView,tick,amountUnits,planAmount,amountLabel} from './health.mjs'
 
 const weekdays=['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
 const customLabel='Custom occasion'
@@ -12,14 +12,17 @@ export function dailyHealth(X,{state,esc,button,field,select,heading,fmt,badge,g
     const days=p.tracking?.on?fmt(p.tracking.on,true):p.kind==='date'?fmt(p.date,true):
       p.kind==='days'?p.days.map(i=>weekdays[i]).join(', '):'Every day'
     const how=p.tracking?.mode==='named'?p.tracking.labels.join(', '):p.tracking?.mode==='repeat'?p.tracking.count+' times':'Once'
-    return days+' · '+how
+    const amount=amountLabel(p.tracking?.amount)
+    return days+' · '+how+(amount?' · '+amount+' per check':'')
   }
   function checks(p,view,day){
     const extra=view.events.filter(e=>!view.checks.some(c=>c.event===e))
     return `<div class="healthChecks ${group(p.member)}">${view.checks.map(({label,event},i)=>{
       const action=event?'xUncheck:'+event.id:'xDaily:'+p.id+':'+day+','+i
-      const title=(event?'Undo':'Record')+' · '+p.name+' · '+label+' · '+destination(p.member)
-      const content=`<span class="check ${event?'marked':''}">${event?icon('tick',16):''}</span><span>${esc(label)}</span>`
+      const amount=amountLabel(event?event.plannedAmount:p.tracking?.amount)
+      const caption=label+(amount?' · '+amount:'')
+      const title=(event?'Undo':'Record')+' · '+p.name+' · '+caption+' · '+destination(p.member)
+      const content=`<span class="check ${event?'marked':''}">${event?icon('tick',16):''}</span><span>${esc(caption)}</span>`
       return button(action,content,'healthTick',title,'role="checkbox" aria-checked="'+!!event+'"')
     }).join('')}</div>
       ${extra.length?`<small class="healthEarlier">Also recorded today · ${extra.map(e=>esc((e.occasion||'Earlier record')+' '+e.when.slice(11))).join(', ')}</small>`:''}`
@@ -62,8 +65,9 @@ export function dailyHealth(X,{state,esc,button,field,select,heading,fmt,badge,g
     return `<div class="healthCustom">${field('custom',customLabel,v,'maxlength="60" required')}
       ${button('xDropLabel',icon('close'),'round','Remove occasion')}</div>`
   }
-  function fields(p){
+  function fields(p,copy){
     const t=p?.tracking,mode=t?.mode||(p&&!pending(p)?'once':'')
+    const amount=copy?null:t?.amount
     const frequency=t?.on||p?.kind==='date'?'date':p?.kind==='days'?'days':p&&!pending(p)?'daily':''
     const labels=t?.mode==='named'?t.labels:[]
     const choices=(values,name,checked)=>values.map(([k,v])=>`<label class="inline">
@@ -76,10 +80,16 @@ export function dailyHealth(X,{state,esc,button,field,select,heading,fmt,badge,g
         ${button('xAddLabel',icon('plus')+'Custom occasion','text')}</fieldset>
       ${select('frequency','Schedule',[['','Choose days'],['daily','Every day'],['days','Selected weekdays'],['date','One date']],frequency,'required')}
       <fieldset data-health="days"><legend>Days</legend><div class="xDays">${choices([1,2,3,4,5,6,0].map(i=>[i,weekdays[i]]),'days',p?.days||[])}</div></fieldset>
-      <div data-health="date">${field('date','Date',t?.on||p?.date||today(),'required type="date"')}</div>`
+      <div data-health="date">${field('date','Date',t?.on||p?.date||today(),'required type="date"')}</div>
+      <div class="xPair">
+        ${field('amount','Amount per check (optional)',amount?.value,'inputmode="decimal" maxlength="16" autocomplete="off"')}
+        ${select('amountUnit','Unit',[['','Choose unit'],...amountUnits.map(u=>[u,u])],amount?.unit||'')}
+      </div>`
   }
   function rule(d,all){
     const tracking={mode:d.tracking,on:d.frequency==='date'?d.date:''}
+    const amount=planAmount(d.amount,d.amountUnit)
+    if(amount)tracking.amount=amount
     if(d.tracking==='repeat')tracking.count=Number(d.count)
     if(d.tracking==='named')tracking.labels=[...all.getAll('occasion'),...all.getAll('custom')].map(v=>v.trim())
     if(d.frequency==='days'&&!all.has('days'))throw Error('Select at least one weekday.')
@@ -106,7 +116,8 @@ export function dailyHealth(X,{state,esc,button,field,select,heading,fmt,badge,g
       const available=checks.filter(c=>!c.event)
       const options=available.map(c=>[c.key,c.label])
       if(!available.length)return '<small>'+esc(destination(member))+' · All checks already recorded.</small>'
-      return select(name,destination(member)+' · Check',[['','Choose a check'],...options],
+      const amount=day===today()?amountLabel(p.tracking?.amount):''
+      return select(name,destination(member)+' · Check'+(amount?' · '+amount:''),[['','Choose a check'],...options],
         checks.length===1?checks[0].key:data.get(name)||'','required')
     }).join('')
   }
@@ -133,7 +144,7 @@ export function dailyHealth(X,{state,esc,button,field,select,heading,fmt,badge,g
       const event=X.find(s,id)?.e
       if(!event)return render()
       modal('Undo completion?',`<p>${esc(event.name)} · ${esc(destination(event.member))}<br>
-        ${esc(event.occasion||'Once')} · ${fmt(event.when.slice(0,10),true)} · ${esc(event.when.slice(11))}</p>
+        ${esc([event.occasion||'Once',amountLabel(event.plannedAmount)].filter(Boolean).join(' · '))} · ${fmt(event.when.slice(0,10),true)} · ${esc(event.when.slice(11))}</p>
         <footer>${button('close','Cancel','outline')}${button('xEvent:'+event.id,'Edit','outline')}
         ${button('xRemove:'+event.id,'Undo completion','primary')}</footer>`)
     }
