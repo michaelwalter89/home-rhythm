@@ -19,6 +19,22 @@ Choose a name above any board for a personal checklist. Switch between Chores, E
 - Chores and Exercise use the full current cycle target, including any adjustments. A chore due again in this cycle stays visible. Exercise plans without a target stay visible too. Health uses all of today's required checks. A partial card stays on the board.
 - The selected person and completed-card preference are shared across modules and saved on this device. They are included in new backups. Older backups open in Household with completed cards hidden. An unavailable person falls back to Household.
 
+## Print a monthly plan or save a PDF
+
+1. If you are in a personal view, tap **Household**. Open **Settings → Print plan**.
+2. Pick the month, people and enabled sections. Chores start selected. Unallocated and Other are optional. If you include Health, untick any routines to leave off the page. Hidden and paused plans are excluded.
+3. Pick **Blank** for empty boxes or **Current progress** for saved ticks. Choose A4 landscape for a whole month across the page or portrait for shorter date rows. You can include estimated minutes and plan notes. Choose a combined plan or start each person's modules on fresh pages.
+4. Tap **Preview plan**. Review the pages and use **Edit choices** if needed. Tap **Print / Save PDF**, choose a printer or **Save as PDF** in the device print window and check A4 and orientation. If necessary, open the same site in Chrome using the same profile. Printing to a physical printer may need a connection.
+
+Plans are generated locally from a read-only snapshot. Handwritten ticks stay on paper. A PDF can include personal information. Check the destination and keep copies private. Use a JSON backup to transfer or restore your household.
+
+### Reading the sheet
+
+- Date rows have a box on each scheduled day. Repetitions and named occasions each get a row. A recorded Health check uses its saved amount when present. A missing recorded quantity stays blank. The planner supplies no dosage or timing advice.
+- Full-cycle boxes use the actual reset boundaries. A cycle spanning two months appears in both plans with its full target and, in progress mode, its full recorded count. Count that cycle once. Starred future cycles follow seven-day intervals from the next reset. Current target adjustments end at reset.
+- Saved chore allocations apply to their own cycles. Future responsibilities show configured defaults only. A dashed box estimates a later interval date assuming the chore is done on time. The next known due date comes from the saved due date or last completion. Carried tasks keep their due date.
+- The sheet covers active plans and saved schedules. Days before the household's first recorded cycle have no invented entries. Earlier weekly Health targets are shown only for saved cycles. Choose a daily schedule to print these routines for future cycles. For a complete record including retired activities, use History.
+
 ## Adding a chore
 
 Start typing in **Add chore** to see up to three matches from the full library, including inactive, archived and future chores. Search runs on this device and works offline. Tap **Show more** for other matches.
@@ -97,11 +113,11 @@ Select **Hide from the shared board** in a plan to hide the card. Tap **Hidden p
 
 ## Updating a previous installation
 
-Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 14**. Keep the same browser profile and site address. Clearing site data can delete your board.
+Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 15**. Keep the same browser profile and site address. Clearing site data can delete your board.
 
 Settings checks the installed version and the list of cached app files. If an update is waiting, close all Home Rhythm tabs and windows, then reopen the app. If files are incomplete, stay online and save a backup. Avoid clearing site data.
 
-The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 14 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
+The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 15 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
 
 ## Your data
 
@@ -112,6 +128,8 @@ The page restricts scripts, connections and fonts to the same origin, allows bun
 ## Maintenance
 
 See the [maintenance log and changelog](MAINTENANCE.md). To run the multi-tab and offline regression checks with Python and Playwright for Chromium installed, run `python tests/maintenance.py` from the repository root. Run `node tests/daily-health.mjs`, `python tests/daily-health.py` and `python tests/health-amounts.py` for daily schedules and browser checks. For `tests/daily-health.py`, set `OLD_APP` to a Version 11 checkout to test a populated upgrade. Run `python tests/dashboard.py` with Node available, optionally setting `OLD_APP` to a Version 13 checkout for a real worker and database upgrade. Set `CHROMIUM_PATH` if using a local Chromium executable. The test uses a temporary site on localhost and a fresh browser context. Playwright is only required for development.
+
+For printable plans, run `node tests/monthly.mjs` and `python tests/printing.py`. The latter uses Node, Python Playwright with Chromium and PyMuPDF to check real PDF output, print controls, offline previews and backup equality. These are development tools only.
 
 ## Publishing
 

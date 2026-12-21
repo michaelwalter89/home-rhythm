@@ -1,3 +1,4 @@
+import {printPlanner} from './print-plan.mjs'
 import {distribution} from './distribution.mjs'
 import {choreSearch} from './chore-search.mjs'
 import {routineUI} from './exercise-ui.mjs'
@@ -617,10 +618,11 @@ function family(f,data){
     window.scrollTo(0,0)
   })
 }
+const planner=printPlanner({state:()=>s,modal,button,select,esc,submit,toast})
 function settings(){
   const active=M.active(s),inactive=s.members.filter(m=>!m.active)
   const zones=Intl.supportedValuesOf?Intl.supportedValuesOf('timeZone'):['Australia/Melbourne','Australia/Sydney','Australia/Perth','Australia/Brisbane','Australia/Adelaide','Australia/Darwin','Australia/Hobart','Pacific/Auckland']
-  return heading('Settings')+`<div class="settingsGrid"><div><section class="panel"><h2>Household</h2>
+  return heading('Settings',button('planOpen',icon('calendar')+'Print plan','outline'))+`<div class="settingsGrid"><div><section class="panel"><h2>Household</h2>
     <form id="prefs">${field('name','Household name',s.name,'required maxlength="60"')}
       ${field('zone','Time zone',s.zone,'required list="zones"')}<datalist id="zones">${options([...zones,'UTC'].map(z=>[z,z]))}</datalist>
       <small>Resets happen at the start of the selected date (12 am) in this time zone. Tap Next reset on the board to change it.</small>
@@ -776,6 +778,9 @@ async function act(b){
   if(a.startsWith('x'))return selectedRoutine()?.act(a,id,extra,b)
   const c=get(id),r=current(id)
   switch(a){
+    case 'planOpen':return planner.open()
+    case 'planBack':return planner.back()
+    case 'planPrint':return planner.print()
     case 'focus':
       if(id===focused()||id&&!M.person(s,id)?.active)return
       return changeView(()=>{if(id)s.focusMember=id;else delete s.focusMember},'person')
@@ -868,6 +873,7 @@ document.addEventListener('submit',e=>{
   e.preventDefault()
   const f=e.target,data={}
   new FormData(f).forEach((v,k)=>data[k]=v)
+  if(f.id==='planForm')return planner.preview(f)
   if(f.id.startsWith('x'))return selectedRoutine()?.form(f,data)
   if(f.id==='cycle'&&data.resetDate===s.week.reset)return close()
   if(f.id==='cycle')return commit(()=>{M.setReset(s,data.resetDate);visibleOffset=null},'Next reset · '+dateLabel(data.resetDate),{undo:true})

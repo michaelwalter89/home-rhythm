@@ -1,0 +1,65 @@
+/* The same physical sheets are measured on screen and sent to native print. */
+#planForm{gap:12px}
+.planChoices,.printActions{display:flex;gap:2px 18px;align-items:center;flex-wrap:wrap}
+#planForm .inline{font-weight:400;overflow-wrap:anywhere}
+#planForm input[type=checkbox]{margin:0}
+#choreChoices{border-top:1px solid var(--stroke);color:var(--muted)}
+#routineChoices{padding:10px 14px;background:#fff;border-radius:12px}
+#routineChoices [data-member]{margin-top:10px;overflow-wrap:anywhere}
+.planMessage{color:#864127}
+.planMessage:empty{display:none}
+#overlay .previewing{width:min(1150px,calc(100vw - 36px));max-width:none;min-width:0;padding-inline:16px}
+.printActions{justify-content:space-between;gap:6px;margin-bottom:10px}
+.printActions button{padding-inline:12px}
+.pageWindow{overflow:auto;margin-top:12px;background:#e6e8e2;border-radius:12px;max-height:62vh;max-height:62dvh}
+.planScale{overflow:hidden;margin:auto}
+.papers{transform-origin:top left;width:max-content;padding-block:12px;display:block}
+.paper{width:275mm;height:188mm;background:white;color:#1c2722;font:10pt/1.23 DM,Arial,sans-serif;
+  padding:1mm;display:flex;flex-direction:column;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;
+  -webkit-text-size-adjust:none;text-size-adjust:none}
+.paper.portrait{width:188mm;height:275mm}
+.paper+.paper{margin-top:16px}
+.paperTitle,.paperFoot{display:flex;align-items:center;justify-content:space-between;gap:5mm;flex:none}
+.paperTitle{border-bottom:.45mm solid;padding-bottom:2.5mm;margin-bottom:1mm}
+.paperTitle strong{font:19pt/1.15 Fraunces,Georgia,serif;letter-spacing:-.02em}
+.paperTitle div{text-align:right;font-weight:700}
+.paperTitle span{display:block;font-weight:400;font-size:9pt;margin-top:1mm}
+.paperBody{flex:1;min-height:0;margin-bottom:2mm}
+.paperFoot{padding-top:2mm;border-top:.2mm solid #8c938f;font-size:8.5pt;line-height:1.3;color:#414942}
+.paperFoot b{white-space:nowrap}
+.planBlock{padding-top:3mm}
+.planGrid{display:flex;align-items:stretch;border-bottom:.2mm solid #bec4bf}
+.planGrid>div{display:flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;min-height:7.4mm;
+  flex-direction:column;padding:.9mm 0;text-align:center;gap:.3mm;font-size:9pt}
+.planGrid>div:first-child{flex:0 0 62mm;align-items:flex-start;text-align:left;padding-right:2mm;font-size:10pt}
+.portrait .planGrid>div:first-child{flex-basis:60mm}
+.planGrid span{display:block;font-size:8.5pt;font-weight:400;color:#3d453f}
+.planGrid b,.planGrid span{max-width:100%}
+.planHead{font-weight:700}
+.planHead .planGrid,.noteHead{border-bottom:.32mm solid #535d56}
+.planHead .planGrid>div:first-child,.noteHead{font-size:11pt;letter-spacing:-.01em}
+.planHead .planGrid span{font-size:8pt}
+.planBox{width:4.5mm;height:4.5mm;border:.27mm solid #606760;border-radius:.65mm;display:inline-block;flex:none;position:relative}
+.planBox.estimate{border-style:dashed;border-width:.32mm}
+.planBox.done::after{content:'';width:1.5mm;height:2.65mm;position:absolute;top:.15mm;left:1.24mm;
+  border:solid #101610;border-width:0 .55mm .55mm 0;transform:rotate(42deg)}
+.cycleBoxes{max-width:30mm;display:flex;flex-wrap:wrap;justify-content:center;gap:1mm}
+.planNote,.noteHead{padding:1.4mm 0}
+.planNote{line-height:1.4}
+@media(max-width:430px){
+  .printActions button{font-size:.83rem;padding-inline:8px}
+  #planForm .two{grid-template-columns:1fr}
+}
+@page rhythmWide{size:A4 landscape;margin:10mm}
+@page rhythmTall{size:A4 portrait;margin:10mm}
+@media print{
+  body.locked{overflow:visible;background:white}
+  body.locked #app,#notice,#restore,.previewing header,.printActions,#planPreview>small{display:none!important}
+  body.locked #overlay,#overlay .previewing,#planPreview,.pageWindow,.planScale,.papers{
+    display:block;position:static;overflow:visible;width:auto!important;height:auto!important;max-height:none;max-width:none;
+    background:white;border:0;border-radius:0;box-shadow:none;margin:0;padding:0;transform:none!important}
+  .paper.landscape{page:rhythmWide}
+  .paper.portrait{page:rhythmTall}
+  .paper{break-inside:avoid;page-break-inside:avoid}
+  .paper+.paper{margin:0;break-before:page;page-break-before:always}
+}

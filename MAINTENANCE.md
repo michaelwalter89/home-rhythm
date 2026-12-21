@@ -1,4 +1,14 @@
 # Home Rhythm maintenance log and changelog
+
+## 21 December 2026 · Version 14 to 15
+
+Reviewed both release branches at 1c5dcc1. Added **Settings → Print plan** with local preview and native printing. A4 sheets use measured page breaks and repeated headings. Health requires an explicit selection, with optional exclusions. Hidden plans stay out. No new runtime dependencies or database changes. The worker caches both new modules and the print stylesheet.
+
+- Use the saved household snapshot and block stale tabs. Keep projected cycles, default responsibilities and conditional interval dates distinguishable. Fixed duplicate carried chores in the first rendering and replaced preview zoom that could shift line breaks.
+- Passed Node calendar and schedule tests for 28–31 days, leap year, non-Monday cycles, target changes, interval dates, amounts, independent members and unchanged records. Chromium generated and checked A4 PDFs offline in both orientations. Tests covered individual, combined and separate sheets, progress, exclusions, large plans, long text, pagination and exact backup equality. Visually inspected rendered pages.
+- Existing repository tests passed with synthetic data including v11 and v14 upgrades. Long-board touch and mouse tests passed at four tablet sizes. The older external suite passed 65 of 72 unmodified and all 72 with its legacy weekly Health fixture, as in v14.
+- Chromium's PDF renderer was exercised and the print button was tested with a stub. The Android system print dialog and physical printer still need a device check. No real household data was used.
+
 ## 21 December 2026 · Version 13 to 14
 
 Reviewed both release branches at 2e27564. Added one shared completed-card preference and a personal dashboard filter. The selected member and visibility preference are optional fields in the existing household record. The personal Health group starts unallocated. A schedule and its recorded checks stay independent of grouping. The existing IndexedDB identifier, backup format, reset rules and site address stay in place.
