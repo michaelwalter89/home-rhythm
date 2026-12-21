@@ -1,5 +1,14 @@
 # Home Rhythm maintenance log and changelog
 
+## 21 December 2026 · Version 11 to 12
+
+Health now uses household dates independently of the Chores and Exercise planning dates. Plans can use one check, numbered repetitions or named occasions, with weekdays or a specific date. Health history opens on a day with previous and next controls. Tapping a recorded check opens edit and undo options.
+
+- Existing daily and weekday routines retain dated records. Weekly counts and untargeted plans await an explicit schedule. An earlier record cannot silently populate a new named occasion.
+- Kept the existing database, backup envelope, member IDs and archive boundaries. Health checks carry their own dates, times and labels. Repetitions are unique by person, activity, day and check. Past records survive schedule changes.
+- The [isolated Chromium run](https://github.com/michaelwalter89/home-rhythm/actions/runs/50767773895) passed the repository maintenance test and new model and browser tests. It exercised a populated Version 11 installation and restore, touch controls in tablet layouts, an offline midnight with different browser and household zones, a closed-app midnight, archived records and cycle changes. An earlier run caught a banner covering a checkbox. Visible ticks now give feedback directly.
+- The separate legacy workspace suite was unavailable. No physical tablet or household records were used. Check custom labels, hand comfort and background resumption on the household tablet. Hiding a routine is visual only.
+
 ## 21 December 2026 · Version 10 to 11
 
 Reviewed [Version 10](https://github.com/michaelwalter89/home-rhythm/commit/bda2c976c6c02d0f87a8fc343f0225e8705608f9) on both release branches, recent changes, documentation and local tests. No open GitHub issues or earlier repository maintenance log were found.

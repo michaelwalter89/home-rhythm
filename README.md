@@ -50,12 +50,24 @@ In **Settings → Household**, turn on **Show Exercise** or **Show Health**, the
 
 - Use **Add activity** in Exercise or **Add routine** in Health. The **+** beside a name opens that person's choices. The libraries include 42 exercise activities and 20 health routines. Health starts with names only. No routines are assigned and there are no suggested frequencies or doses.
 - Type a new category when creating a custom entry. The pencil edits a shared library entry. Tap a card name to change a personal plan, add notes, pause it or copy it to another person. A copy has its own targets and starts without the original person's ticks or notes.
-- Tap a circle to record a completion. For a past day the initial time is the current household clock time on that day. Tap **Edit** or a tick to correct it. Exercise also has optional minutes and kilometres.
-- Tap **+** on the card to record an extra completion or select several people. Each gets a separate record. Joining once does not create a plan.
+- In Exercise, tap a circle to record a completion. For a past day the initial time is the current household clock time on that day. Tap **Edit** or a tick to correct it. Exercise also has optional minutes and kilometres.
+- Tap **+** on an Exercise card or **Record completion** in Health history to record for several people. Each gets a separate record. Joining once does not create a plan.
 - Drag the six dots to reorder within a column or tap them for move controls. Expand **Paused** and tap a plan to resume it.
 - Open **History → Health** or **History → Exercise** to filter by person, activity, cycle, month, year or date range. Tap a record to edit or remove it. You can also add a record in an earlier cycle. Shared activities count once per participant. Exercise totals use actual measurements only. **Plans for matching cycles** shows whole-cycle intentions, including plans with no completions.
 
-### Weekly targets and flexible cycles
+### Daily Health
+
+Health follows the household time zone in Settings. Each person sees today's scheduled routines. At local midnight the board starts a new day, even offline. If the app was closed, the board uses the new date when it opens. A Chores or Exercise reset does not restart Health.
+
+1. Choose **Add routine**, select or create a routine and choose a person.
+2. Pick **Once per day**, **Multiple times per day** (2 to 99 checks), or **Named occasions**. Choose your own labels from the list or add custom ones. No times or treatments are prescribed.
+3. Select **Every day**, **Selected weekdays** or **One date** and save. **Other dates** keeps schedules accessible on days they are not due.
+4. Tap each check independently. Tap a tick to undo or edit it. Tap the name to change the schedule. Previously recorded checks retain their original labels. Reducing a target or changing the tracking type keeps earlier records in History.
+5. In **History → Health**, use the day arrows or choose a date. Other period filters and older records remain available. **Record completion** lets you add a previous entry. Choose each person's check when applicable.
+
+On upgrade, daily and weekday plans retain their existing dates. For earlier weekly or untargeted plans choose **Choose daily schedule**. No weekly number is applied to a day. Earlier completions remain in History and are not assigned to new occasions. Check earlier records before recording again. Hidden plans can be edited through **Hidden plans**.
+
+### Exercise weekly targets and flexible cycles
 
 **Weekly count** is the usual target for a seven-day cycle. It stays fixed when the reset date changes. For example, a count of three stays at three in a five-day or ten-day cycle. Existing Exercise counts follow this same rule.
 
@@ -71,11 +83,11 @@ Select **Hide from the shared board** in a plan to hide the card. Tap **Hidden p
 
 ## Updating a previous installation
 
-Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 11**. Keep the same browser profile and site address. Clearing site data can delete your board.
+Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 12**. Keep the same browser profile and site address. Clearing site data can delete your board.
 
 Settings checks the installed version and the list of cached app files. If an update is waiting, close all Home Rhythm tabs and windows, then reopen the app. If files are incomplete, stay online and save a backup. Avoid clearing site data.
 
-The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 11 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
+The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 12 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
 
 ## Your data
 
@@ -85,7 +97,7 @@ The page restricts scripts, connections and fonts to the same origin, allows bun
 
 ## Maintenance
 
-See the [maintenance log and changelog](MAINTENANCE.md). To run the multi-tab and offline regression checks with Python and Playwright for Chromium installed, run `python tests/maintenance.py` from the repository root. Set `CHROMIUM_PATH` if using a local Chromium executable. The test uses a temporary site on localhost and a fresh browser context. Playwright is only required for development.
+See the [maintenance log and changelog](MAINTENANCE.md). To run the multi-tab and offline regression checks with Python and Playwright for Chromium installed, run `python tests/maintenance.py` from the repository root. Run `node tests/daily-health.mjs` and `python tests/daily-health.py` for daily schedules and browser checks. Set `OLD_APP` to a local Version 11 checkout for the populated upgrade test. Set `CHROMIUM_PATH` if using a local Chromium executable. The test uses a temporary site on localhost and a fresh browser context. Playwright is only required for development.
 
 ## Publishing
 
