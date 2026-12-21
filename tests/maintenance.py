@@ -111,7 +111,7 @@ def check(context, url, site):
     print('PASS missing asset detection and pending update guidance')
 
 
-def main():
+def main(run=check, zone='Australia/Melbourne'):
     root = Path(__file__).resolve().parents[1]
     with TemporaryDirectory() as temp, sync_playwright() as playwright:
         site = Path(temp) / 'home-rhythm'
@@ -125,10 +125,10 @@ def main():
             browser = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'))
             try:
                 context = browser.new_context(has_touch=True, is_mobile=True,
-                    viewport={'width': 1024, 'height': 740}, timezone_id='Australia/Melbourne')
+                    viewport={'width': 1024, 'height': 740}, timezone_id=zone)
                 errors = []
                 context.on('page', lambda p: p.on('pageerror', lambda e: errors.append(str(e))))
-                check(context, f'http://127.0.0.1:{server.server_port}/home-rhythm/', site)
+                run(context, f'http://127.0.0.1:{server.server_port}/home-rhythm/', site)
                 assert not errors, errors
             finally:
                 browser.close()
