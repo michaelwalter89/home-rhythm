@@ -11,6 +11,14 @@ A household chore board with optional exercise and health plans for one shared d
 3. In the Chrome menu, select **Add to Home screen** and then **Install**, or choose **Install app** if shown.
 4. Open the app from its icon. Test offline access by switching on flight mode and reopening it.
 
+## A quieter dashboard
+
+Choose a name above any board for a personal checklist. Switch between Chores, Exercise and Health as available. Tap **Household** to get back to the full board, Settings, History, library and add controls. Both views use the same local records. Anyone using the tablet can change views.
+
+- Completed cards disappear by default. **Show completed** counts finished cards on the current board for the selected person or household. Tap it to see crossed-out cards and tap a tick to correct it. **Hide completed** returns to the shorter list.
+- Chores and Exercise use the full current cycle target, including any adjustments. A chore due again in this cycle stays visible. Exercise plans without a target stay visible too. Health uses all of today's required checks. A partial card stays on the board.
+- The selected person and completed-card preference are shared across modules and saved on this device. They are included in new backups. Older backups open in Household with completed cards hidden. An unavailable person falls back to Household.
+
 ## Adding a chore
 
 Start typing in **Add chore** to see up to three matches from the full library, including inactive, archived and future chores. Search runs on this device and works offline. Tap **Show more** for other matches.
@@ -65,6 +73,8 @@ Health follows the household time zone in Settings. Each person sees today's sch
 4. Tap each check independently. Tap a tick to undo or edit it. Tap the name to change the schedule. Previously recorded checks retain their original labels. Reducing a target or changing the tracking type keeps earlier records in History.
 5. In **History → Health**, use the day arrows or choose a date. Other period filters and older records remain available. **Record completion** lets you add a previous entry. Choose each person's check when applicable.
 
+**Time of day** groups each person's routines. Existing plans and new copies start in **Not allocated**. The other groups are **Breakfast / morning**, **Lunch** and **Dinner / evening**. Only groups with visible routines appear. Select a group when adding or editing a plan, drag the six dots to another visible group for that person, or tap the dots to choose any group. Grouping leaves the schedule, weekdays, occasions, amounts and recorded checks intact. A routine with several occasions stays on one card.
+
 **Amount per check** is optional. Enter your own quantity and unit (including mL) when adding or editing a Health routine. Each tick represents one occasion, even when the amount is greater than one. The same amount applies to each check on that personal plan. To remove it, clear the number and reset the unit to **Choose unit**.
 
 History shows the planned amount saved with a tick. Changing the plan leaves existing ticks unchanged. Earlier dates entered retrospectively do not assume today's amount. A copy for another person starts with a blank amount. The app does not suggest doses or convert units.
@@ -87,11 +97,11 @@ Select **Hide from the shared board** in a plan to hide the card. Tap **Hidden p
 
 ## Updating a previous installation
 
-Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 13**. Keep the same browser profile and site address. Clearing site data can delete your board.
+Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 14**. Keep the same browser profile and site address. Clearing site data can delete your board.
 
 Settings checks the installed version and the list of cached app files. If an update is waiting, close all Home Rhythm tabs and windows, then reopen the app. If files are incomplete, stay online and save a backup. Avoid clearing site data.
 
-The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 13 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
+The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 14 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
 
 ## Your data
 
@@ -101,7 +111,7 @@ The page restricts scripts, connections and fonts to the same origin, allows bun
 
 ## Maintenance
 
-See the [maintenance log and changelog](MAINTENANCE.md). To run the multi-tab and offline regression checks with Python and Playwright for Chromium installed, run `python tests/maintenance.py` from the repository root. Run `node tests/daily-health.mjs`, `python tests/daily-health.py` and `python tests/health-amounts.py` for daily schedules and browser checks. Set `OLD_APP` to a local Version 11 checkout for the populated upgrade test. Set `CHROMIUM_PATH` if using a local Chromium executable. The test uses a temporary site on localhost and a fresh browser context. Playwright is only required for development.
+See the [maintenance log and changelog](MAINTENANCE.md). To run the multi-tab and offline regression checks with Python and Playwright for Chromium installed, run `python tests/maintenance.py` from the repository root. Run `node tests/daily-health.mjs`, `python tests/daily-health.py` and `python tests/health-amounts.py` for daily schedules and browser checks. For `tests/daily-health.py`, set `OLD_APP` to a Version 11 checkout to test a populated upgrade. Run `python tests/dashboard.py` with Node available, optionally setting `OLD_APP` to a Version 13 checkout for a real worker and database upgrade. Set `CHROMIUM_PATH` if using a local Chromium executable. The test uses a temporary site on localhost and a fresh browser context. Playwright is only required for development.
 
 ## Publishing
 

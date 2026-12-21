@@ -120,3 +120,21 @@ assert(!a.tracking.amount)
 assert.equal(amountLabel(event.plannedAmount),'2 tablets')
 assert.deepEqual(validate(M.copy(s)),s)
 console.log('PASS optional amounts, decimals, one morning check, preserved past values and validation')
+
+// Presentation preferences are optional on older exports and independent of records.
+const focus=M.copy(s)
+focus.focusMember='a'
+focus.showCompleted=true
+focus.health.plans[0].timeGroup='lunch'
+assert.deepEqual(validate(M.copy(focus)),focus)
+const past=M.copy(focus.archives)
+M.removeMember(focus,'a')
+assert.equal(focus.focusMember,undefined)
+focus.focusMember='a'
+assert.equal(validate(focus).focusMember,undefined)
+assert.deepEqual(focus.archives,past)
+assert.throws(()=>validate({...focus,showCompleted:'false'}))
+const badGroup=M.copy(focus)
+badGroup.health.plans[0].timeGroup='unknown'
+assert.throws(()=>validate(badGroup))
+console.log('PASS optional preferences, deactivation fallback and time group validation')

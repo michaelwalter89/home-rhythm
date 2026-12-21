@@ -1,6 +1,6 @@
 import * as M from './model.mjs'
 import {icon} from './icons.mjs'
-import {presets,pending,onDay,dayView,tick,amountUnits,planAmount,amountLabel} from './health.mjs'
+import {timeGroups,timeOf,presets,pending,onDay,dayView,tick,amountUnits,planAmount,amountLabel} from './health.mjs'
 
 const weekdays=['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
 const customLabel='Custom occasion'
@@ -27,18 +27,17 @@ export function dailyHealth(X,{state,esc,button,field,select,heading,fmt,badge,g
     }).join('')}</div>
       ${extra.length?`<small class="healthEarlier">Also recorded today · ${extra.map(e=>esc((e.occasion||'Earlier record')+' '+e.when.slice(11))).join(', ')}</small>`:''}`
   }
-  function card(p,day){
-    const view=dayView(state(),p,day)
+  function card(p,day,view){
     const status=view.count+'/'+view.checks.length+(view.done?' · Complete':'')
     return `<article data-id="${p.id}" class="card multi ${view.done?'done':''}">
       <div class="line">${button('xDetail:'+p.id,`<strong>${esc(p.name)}</strong><small>${status}</small>`,'cardname')}
       ${button('xMove:'+p.id,icon('grip',21),'grip','Reorder '+p.name)}</div>
       ${checks(p,view,day)}</article>`
   }
-  function board(){
+  function board({members,focus,include,toolbar}){
     const s=state(),day=today()
     let needsChoice=false
-    const lanes=people().map(([id,name])=>{
+    const lanes=members.map(([id,name])=>{
       const list=s.health.plans.filter(p=>p.member===id)
       const visible=list.filter(p=>!p.hidden&&p.active)
       const due=visible.filter(p=>onDay(p,day)),other=visible.filter(p=>!pending(p)&&!onDay(p,day))
@@ -46,19 +45,27 @@ export function dailyHealth(X,{state,esc,button,field,select,heading,fmt,badge,g
       const more=(title,items)=>items.length?`<details><summary>${title} (${items.length})</summary>
         ${items.map(p=>button('xDetail:'+p.id,esc(p.name),'item')).join('')}</details>`:''
       if(review.length)needsChoice=true
+      const cards=due.map(p=>({p,view:dayView(s,p,day)})).filter(({view})=>include(view.done))
+      const sections=timeGroups.map(([key,label])=>{
+        const items=cards.filter(({p})=>timeOf(p)===key)
+        if(!items.length)return ''
+        return `<div class="timeGroup" data-time="${key}"><h3>${label}</h3>
+          <div class="groupCards">${items.map(({p,view})=>card(p,day,view)).join('')}</div></div>`
+      }).join('')
+      const rest=focus&&!sections&&!review.length?'<p class="rest">Nothing left for today</p>':''
       return `<section class="lane ${group(id)}" data-lane="${id}" aria-label="${esc(name)}">
         <div class="lanehead">${badge(id)}<h2>${esc(name)}</h2>${button('xAdd:'+id,icon('plus'),'round','Add routine for '+name)}</div>
-        <div class="stack">${due.map(p=>card(p,day)).join('')}
+        <div class="stack">${sections}${rest}
         ${review.map(p=>button('xEdit:'+p.id,`<span>${esc(p.name)}<small>Choose daily schedule</small></span>`,'outline healthReview')).join('')}
-        ${!due.length&&!review.length?button('xAdd:'+id,list.length?'Nothing scheduled today · Add routine':'Choose routines','empty'):''}
-        ${more('Other dates',other)}${more('Paused',paused)}
-        ${list.some(p=>p.hidden)?button('xHidden:'+id,'Hidden plans','text hiddenPlans'):''}</div></section>`
+        ${!focus&&!due.length&&!review.length?button('xAdd:'+id,list.length?'Nothing scheduled today · Add routine':'Choose routines','empty'):''}
+        ${focus?'':more('Other dates',other)+more('Paused',paused)}
+        ${!focus&&list.some(p=>p.hidden)?button('xHidden:'+id,'Hidden plans','text hiddenPlans'):''}</div></section>`
     }).join('')
     const intro=needsChoice&&!s.health.dailyIntro?`<div class="healthIntro">
       <span>Health now starts fresh each day. Choose a schedule for your earlier plans. Your previous records are in History.</span>
       ${button('xIntro','Got it','text')}</div>`:''
-    return heading('Health',button('xAdd',icon('plus')+'Add routine','primary'),
-      `<span class="dates">Today · ${M.weekday(day)} ${fmt(day,true)}</span>`)+intro+
+    const date=`<span class="dates">Today · ${M.weekday(day)} ${fmt(day,true)}</span>`
+    return (focus?'':heading('Health',button('xAdd',icon('plus')+'Add routine','primary'),date)+intro)+toolbar(date)+
       `<div class="board" aria-label="Health plans"><div class="lanes">${lanes}</div></div>`
   }
   function custom(v=''){
@@ -81,6 +88,7 @@ export function dailyHealth(X,{state,esc,button,field,select,heading,fmt,badge,g
       ${select('frequency','Schedule',[['','Choose days'],['daily','Every day'],['days','Selected weekdays'],['date','One date']],frequency,'required')}
       <fieldset data-health="days"><legend>Days</legend><div class="xDays">${choices([1,2,3,4,5,6,0].map(i=>[i,weekdays[i]]),'days',p?.days||[])}</div></fieldset>
       <div data-health="date">${field('date','Date',t?.on||p?.date||today(),'required type="date"')}</div>
+      ${select('timeGroup','Time of day (optional)',timeGroups,copy||!p?'none':timeOf(p))}
       <div class="xPair">
         ${field('amount','Amount per check (optional)',amount?.value,'inputmode="decimal" maxlength="16" autocomplete="off"')}
         ${select('amountUnit','Unit',[['','Choose unit'],...amountUnits.map(u=>[u,u])],amount?.unit||'')}
@@ -94,7 +102,7 @@ export function dailyHealth(X,{state,esc,button,field,select,heading,fmt,badge,g
     if(d.tracking==='named')tracking.labels=[...all.getAll('occasion'),...all.getAll('custom')].map(v=>v.trim())
     if(d.frequency==='days'&&!all.has('days'))throw Error('Select at least one weekday.')
     // A dated plan is kept until its chosen day even across a household reset.
-    return {tracking,kind:d.frequency==='days'?'days':'daily',n:1,days:all.getAll('days').map(Number),date:'',recurring:true}
+    return {tracking,timeGroup:d.timeGroup,kind:d.frequency==='days'?'days':'daily',n:1,days:all.getAll('days').map(Number),date:'',recurring:true}
   }
   function change(f){
     if(f.id==='xPlan'){

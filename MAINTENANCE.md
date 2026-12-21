@@ -1,4 +1,13 @@
 # Home Rhythm maintenance log and changelog
+## 21 December 2026 · Version 13 to 14
+
+Reviewed both release branches at 2e27564. Added one shared completed-card preference and a personal dashboard filter. The selected member and visibility preference are optional fields in the existing household record. The personal Health group starts unallocated. A schedule and its recorded checks stay independent of grouping. The existing IndexedDB identifier, backup format, reset rules and site address stay in place.
+
+- Tapping the grip can reach an empty group. Dragging targets visible groups in the same column. A quick repeat tap after a card disappears is guarded against marking the next card.
+- Tested with synthetic households in Chromium. Repository checks passed for populated v11 and v13 upgrades, daily routines, amounts, partial cards, corrections, member switching, offline reopening, cycle rollover, archive and backup equality, stale tabs and cache status. A separate v12 upgrade also passed.
+- Fixed a bottom drop zone falling below the screen at 720 × 960. Long-board touch and mouse drag tests passed at 720 × 960, 800 × 1280, 1024 × 690 and 1280 × 800. Also checked the focus grid at 768 × 1024 and 1024 × 740.
+- The older workspace suite passed 65 of 72 unmodified. As in v13, seven cases use retired Health writers. All 72 passed using the existing legacy fixture for those cases. Test scripts that inspect completed cards now reveal them first.
+- No household records or physical device used. Check touch comfort on the household tablet. Focus is a visual filter. Use Household for administration. No changes to medical scheduling or recommendations.
 
 ## 21 December 2026 · Version 12 to 13
 

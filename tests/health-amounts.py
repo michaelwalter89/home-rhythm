@@ -38,6 +38,7 @@ def check(context, url, site):
     expect(checks).to_have_text('Morning · 2 tablets')
     assert checks.bounding_box()['height'] >= 44
     checks.tap()
+    tap(page, 'completed')
     expect(checks).to_have_attribute('aria-checked','true')
     page.locator('.healthPage .cardname').first.tap()
     page.tap('[data-act^="xCopy:"]')

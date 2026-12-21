@@ -90,6 +90,9 @@ export function validate(s){
   clock(s.zone)
   unique(s.members);unique(s.chores)
   check(s.members.some(p=>p.active))
+  check(s.showCompleted===undefined||typeof s.showCompleted==='boolean')
+  check(s.focusMember===undefined||str(s.focusMember))
+  if(s.focusMember&&!s.members.some(p=>p.active&&p.id===s.focusMember))delete s.focusMember
   for(const p of s.members)check(str(p.name)&&p.name.trim()&&Number.isInteger(p.colour)&&p.colour>=0&&p.colour<8&&typeof p.active==='boolean')
   const owners=['pool','other','later',...s.members.map(p=>p.id)]
   const ids=new Set(s.chores.map(c=>c.id))

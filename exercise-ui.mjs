@@ -1,5 +1,5 @@
 import {dailyHealth} from './daily-health-ui.mjs'
-import {onDay,pending,dayView,amountLabel} from './health.mjs'
+import {timeGroups,timeOf,onDay,pending,dayView,amountLabel} from './health.mjs'
 import * as M from './model.mjs'
 import {icon} from './icons.mjs'
 
@@ -63,21 +63,27 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
       <div class="line">${button('xDetail:'+p.id,`<strong>${esc(p.name)}</strong><small>${info.map(v=>'<span>'+esc(v)+'</span>').join('')}</small>`,'cardname')}
       ${button('xMove:'+p.id,icon('grip',21),'grip','Reorder '+p.name)}</div>${checks(r)}</article>`
   }
-  function board(){
-    if(health)return daily.board()
-    const s=state()
-    const lanes=people().map(([id,name])=>{
-      const plans=X.visible(s,id),personal=s[key].plans.filter(p=>p.member===id)
+  function complete(s,p){
+    return health?dayView(s,p,M.today(s)).done:X.progress(X.match(s.week,p.member,p.activity),s.week).done
+  }
+  function board(view){
+    if(health)return daily.board(view)
+    const s=state(),{members,focus,include,toolbar}=view
+    const lanes=members.map(([id,name])=>{
+      const active=X.visible(s,id),personal=s[key].plans.filter(p=>p.member===id)
+      const plans=active.filter(p=>include(complete(s,p)))
       const paused=personal.filter(p=>!p.active&&!p.hidden),hidden=personal.some(p=>p.hidden)
       return `<section class="lane ${group(id)}" data-lane="${id}" aria-label="${esc(name)}">
         <div class="lanehead">${badge(id)}<h2>${esc(name)}</h2>${button('xAdd:'+id,icon('plus'),'round','Add '+item+' for '+name)}</div>
         <div class="stack">${plans.map(card).join('')}
-        ${!plans.length?button('xAdd:'+id,health?'Choose routines':'Choose activities','empty'):''}
-        ${paused.length?`<details><summary>Paused (${paused.length})</summary>${paused.map(p=>button('xDetail:'+p.id,esc(p.name),'item')).join('')}</details>`:''}
-        ${hidden?button('xHidden:'+id,'Hidden plans','text hiddenPlans'):''}
+        ${focus&&!plans.length?'<p class="rest">Nothing left on this list</p>':''}
+        ${!focus&&!active.length?button('xAdd:'+id,'Choose activities','empty'):''}
+        ${!focus&&paused.length?`<details><summary>Paused (${paused.length})</summary>${paused.map(p=>button('xDetail:'+p.id,esc(p.name),'item')).join('')}</details>`:''}
+        ${!focus&&hidden?button('xHidden:'+id,'Hidden plans','text hiddenPlans'):''}
         </div></section>`
     }).join('')
-    return heading(title,button('xAdd',icon('plus')+'Add '+item,'primary'),'<span class="dates">'+range(s.week)+'</span>'+resetButton())+
+    const dates='<span class="dates">'+range(s.week)+'</span>'
+    return (focus?'':heading(title,button('xAdd',icon('plus')+'Add '+item,'primary'),dates+resetButton()))+toolbar(dates)+
       `<div class="board" aria-label="${title} plans"><div class="lanes">${lanes}</div></div>`
   }
   function library(member=''){
@@ -132,13 +138,19 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
       <small>Your weekly target stays at ${p.n}. This change lasts until the next reset, even if you move the reset date. All completions stay saved.</small>
       <footer>${r.cycleTarget?button('xDefault:'+p.id,'Use weekly target','outline'):''}${submit('Save target')}</footer></form>`)
   }
+  function neighbours(s,p){
+    return X.visible(s,p.member).filter(other=>
+      (!health||timeOf(other)===timeOf(p)&&onDay(other,M.today(s)))&&(s.showCompleted||!complete(s,other)))
+  }
   function detail(p,moving=false){
     const s=state(),r=X.match(s.week,p.member,p.activity)
-    const peers=X.visible(s,p.member),i=peers.indexOf(p)
+    const peers=moving?neighbours(s,p):[],i=peers.indexOf(p)
     const copy=people().some(([m])=>!X.hasPlan(s,m,p.activity))?button('xCopy:'+p.id,'Copy to another person','text'):''
     if(moving)return modal('Reorder '+p.name,`<div class="actions">
       ${button('xShift:'+p.id+':-1',icon('up')+'Move up','outline','',i?'':'disabled')}
-      ${button('xShift:'+p.id+':1',icon('down')+'Move down','outline','',i<peers.length-1?'':'disabled')}</div>${copy}`)
+      ${button('xShift:'+p.id+':1',icon('down')+'Move down','outline','',i<peers.length-1?'':'disabled')}</div>
+      ${health?'<h3>Time of day</h3><div class="actions">'+timeGroups.map(([key,name])=>
+        button('xGroup:'+p.id+':'+key,name,'outline','',timeOf(p)===key?'disabled':'')).join('')+'</div>':''}${copy}`)
     if(health){
       const day=M.today(s),view=dayView(s,p,day)
       return modal(p.name,`<strong>${esc(destination(p.member))}</strong><p>${esc(daily.description(p))}</p>
@@ -259,7 +271,19 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
         savedMessage,{all:(old&&old.w!==s.week)||d.when.slice(0,10)<s.week.start?'merge':false})
     }
   }
-  const move=(id,owner,before)=>save(()=>X.move(state(),id,owner,before),'Order updated')
+  function move(id,owner,before,time){
+    const s=state(),p=X.plan(s,id)
+    if(!p||p.member!==owner)return
+    const regroup=health&&time&&time!==timeOf(p)
+    return save(()=>{
+      if(regroup){
+        if(!timeGroups.some(([key])=>key===time))throw Error('Choose a time group.')
+        p.timeGroup=time
+        X.refresh(s)
+      }
+      X.move(s,id,owner,before)
+    },regroup?'Time of day updated':'Order updated')
+  }
   function act(a,id,extra,element){
     if(health&&a==='xDay'){
       historyDay=id===M.today(state())?'':id;limit=60;return render()
@@ -277,8 +301,10 @@ export function routineUI(X,title,{state,esc,button,field,select,options,submit,
       case 'xLibrary':return editLibrary(X.definition(s,id))
       case 'xDetail':return detail(p)
       case 'xMove':return detail(p,true)
+      case 'xGroup':if(health)return move(id,p.member,undefined,extra)
+      break
       case 'xShift':{
-        const peers=X.visible(s,p.member)
+        const peers=neighbours(s,p)
         return move(id,p.member,peers[peers.indexOf(p)+(extra==='1'?2:-1)]?.id)
       }
       case 'xPause':return save(()=>{p.active=!p.active;X.refresh(s)},p.active?'Plan paused':'Plan resumed')

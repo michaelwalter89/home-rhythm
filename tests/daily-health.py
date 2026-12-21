@@ -127,6 +127,7 @@ def check(context, url, site):
     configure('once')
     save('#xPlan')
     ticks('One').tap()
+    tap(p, 'completed')
     expect(card('One')).to_contain_text('1/1')
     ticks('One').tap()
     p.get_by_role('button',name='Undo completion',exact=True).tap()

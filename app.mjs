@@ -74,8 +74,8 @@ async function commit(fn,message='',opts={}){
     if(!s.setup&&opts.activity!==false)s.week.activity=true
     if(!s.setup&&!opts.exact)M.sync(s)
     if(!s.demo)await DB.save(s,opts.all||false)
-    undo=opts.undo?{data:previous,all:opts.all}:null
-    close();render()
+    if(!opts.view)undo=opts.undo?{data:previous,all:opts.all}:null
+    close();render(opts.view==='person')
     if(message)toast(message,(opts.edit?button(opts.edit,'Edit'):'')+(undo?button('undo',icon('undo',17)+'Undo'):''))
     else notice.hidden=true
   }catch(e){
@@ -103,20 +103,53 @@ function historyHeader(){
   return heading('History',tab?button('xSession',icon('plus')+tab.recordTitle,'primary'):'')+
     '<div class="actions xTabs">'+tabs.join('')+'</div>'
 }
+// Only dashboard rendering uses this filter. History, allocation, targets and
+// end-of-cycle calculations always see the full data set.
+const focused=()=>M.person(s,s.focusMember)?.active?s.focusMember:''
+function switcher(focus){
+  const choices=[['','Household'],...people()]
+  return '<div class="switcher" role="group" aria-label="Dashboard view">'+choices.map(([id,name])=>
+    button('focus:'+id,esc(name),id?group(id):'','',`aria-pressed="${focus===id}"`)).join('')+'</div>'
+}
+function dashboard(){
+  const focus=focused()
+  let completed=0
+  function include(done){
+    if(done)completed++
+    return !done||s.showCompleted
+  }
+  function toolbar(date=''){
+    const toggle=completed||s.showCompleted?button('completed',(s.showCompleted?'Hide':'Show')+' completed ('+completed+')',
+      'completedToggle','',`aria-pressed="${!!s.showCompleted}"`):''
+    return `<div class="viewStrip">${focus?date:switcher(focus)}${toggle}</div>`
+  }
+  return {focus,members:people().filter(([id])=>!focus||id===focus),include,toolbar}
+}
+function changeView(change,view){
+  return commit(change,'',{activity:false,exact:true,view})
+}
 function render(reset=false){
   renderedDay=M.today(s)
   scheduleHealthRefresh()
   const opened=$$("details[data-cat][open]").map(el=>el.dataset.cat),scroll=window.scrollY
   const board=$('.board'),left=board?board.scrollLeft:0,top=board?board.scrollTop:0
   const logo=`<div class="brand"><img src="./mark.svg" alt="">Home Rhythm</div>`
-  app.classList.toggle('showBoard',!s.setup&&(page==='board'||!!routineViews[page]))
+  const boardPage=!s.setup&&(page==='board'||!!routineViews[page])
+  const focus=boardPage&&focused()
+  app.classList.toggle('showBoard',boardPage)
+  app.classList.toggle('personal',!!focus)
   if(s.setup){
     app.innerHTML=`<header class="top">${logo}${button('restore',icon('restore')+'Restore backup','quiet')}</header>${setup()}`
   }else{
-    const tabs=Object.entries(nav).filter(([id])=>!routineViews[id]||s[id]?.enabled).map(([id,name])=>button('page:'+id,icon(id)+`<span>${name}</span>`,page===id?'selected':'','',page===id?'aria-current="page"':'')).join('')
-    const banner=s.demo?`<aside class="welcome"><div>${icon('leaf',23)}<div><strong>Try the example board</strong><span>Set up your home to start saving your own chores.</span></div></div><div>${button('restore','Restore backup','quiet')}${button('start','Set up my home','setup-btn')}</div></aside>`:''
-    app.innerHTML=`<header class="top">${logo}<nav class="${s.health?.enabled&&s.exercise?.enabled?'sixTabs':''}">${tabs}</nav>${button('page:settings',icon('home',18)+`<span>${esc(s.name)}</span>`,'house')}</header>
-      <main class="${page}Page ${routineViews[page]?'routinePage boardPage':''}">${banner}${(routineViews[page]?.board||({board:boardView,library,history:historyPage,settings})[page])()}</main>`
+    const tabs=Object.entries(nav).filter(([id])=>(!focus||historyKeys.includes(id))&&(!routineViews[id]||s[id]?.enabled)).map(([id,name])=>button('page:'+id,(focus?'':icon(id))+`<span>${focus&&id==='board'?'Chores':name}</span>`,page===id?'selected':'','',page===id?'aria-current="page"':'')).join('')
+    const banner=s.demo&&!focus?`<aside class="welcome"><div>${icon('leaf',23)}<div><strong>Try the example board</strong><span>Set up your home to start saving your own chores.</span></div></div><div>${button('restore','Restore backup','quiet')}${button('start','Set up my home','setup-btn')}</div></aside>`:''
+    app.innerHTML=`<header class="top">${focus?switcher(focus):logo}<nav class="${s.health?.enabled&&s.exercise?.enabled?'sixTabs':''}">${tabs}</nav>${focus?'':button('page:settings',icon('home',18)+`<span>${esc(s.name)}</span>`,'house')}</header>
+      <main class="${page}Page ${routineViews[page]?'routinePage boardPage':''}">${banner}${boardPage?(routineViews[page]?.board||boardView)(dashboard()):({library,history:historyPage,settings})[page]()}</main>`
+    const selected=$('.switcher [aria-pressed=true]')
+    if(selected){
+      const strip=selected.parentNode
+      strip.scrollLeft=selected.offsetLeft-(strip.clientWidth-selected.offsetWidth)/2
+    }
   }
   if($('.board')&&!reset){$('.board').scrollLeft=left;$('.board').scrollTop=top}
   if(s.setup===2&&opened.length){for(const el of $$("details[data-cat]"))el.open=opened.includes(el.dataset.cat);window.scrollTo(0,scroll)}
@@ -167,18 +200,19 @@ function targetDialog(r){
 function resetButton(){
   return button('cycle',icon('calendar',19)+'<span>Next reset <strong>'+dateLabel(s.week.reset)+'</strong></span>'+icon('edit',15),'resetDate','Next reset '+dateLabel(s.week.reset)+'. Change planning cycle')
 }
-function boardView(){
+function boardView({focus,include,toolbar}){
   const tools=button('undo',icon('undo'),'outline round','Undo last change',undo?'':'disabled')+addButton()
   const reset=resetButton()
   const title=heading('This cycle',tools,'<span class="dates">'+range(s.week)+'</span>'+reset)
-  const lanes=M.columns(s).map(id=>{
-    const rows=s.week.rows.filter(r=>r.owner===id)
+  const lanes=(focus?[focus]:M.columns(s)).map(id=>{
+    const assigned=s.week.rows.filter(r=>r.owner===id)
+    const rows=assigned.filter(r=>include(M.finished(r,s.week)))
     return `<section class="lane ${group(id)}" data-lane="${id}" aria-label="${esc(destination(id))}">
       <div class="lanehead">${badge(id)}<h2>${esc(destination(id))}</h2><span>${rows.length}</span></div>
-      <div class="stack">${rows.map(card).join('')}${!rows.length?button('empty:'+id,icon('plus',17)+(id==='pool'?'Add chore':'Move a chore here'),'empty'):''}</div></section>`
+      <div class="stack">${rows.map(card).join('')}${!assigned.length&&!focus?button('empty:'+id,icon('plus',17)+(id==='pool'?'Add chore':'Move a chore here'),'empty'):''}</div>${focus&&!rows.length?'<p class="rest">Nothing left on this list</p>':''}</section>`
   }).join('')
-  return title+`<div class="board" aria-label="Cycle chores"><div class="lanes">${lanes}</div></div>`+
-    (!s.week.rows.length?`<p class="hint">Nothing due this cycle. ${button('page:library','Browse the chore library','text')}</p>`:'')
+  return (focus?'':title)+toolbar('<span class="dates">'+range(s.week)+'</span>')+`<div class="board" aria-label="Cycle chores"><div class="lanes">${lanes}</div></div>`+
+    (!focus&&!s.week.rows.length?`<p class="hint">Nothing due this cycle. ${button('page:library','Browse the chore library','text')}</p>`:'')
 }
 function indicator(r,e,key,caption='',highlight=false,disabled=false){
   const by=e&&(e.member||e.by)
@@ -227,8 +261,11 @@ function card(r){
     ${multiple?`<div class="checks ${daily?'daily':''}">${checks}</div>`:''}
   </article>`
 }
+function visiblePeers(r){
+  return s.week.rows.filter(a=>a.owner===r.owner&&(s.showCompleted||!M.finished(a,s.week)))
+}
 function chooser(r){
-  const peers=s.week.rows.filter(a=>a.owner===r.owner),i=peers.indexOf(r)
+  const peers=visiblePeers(r),i=peers.indexOf(r)
   modal('Move '+r.name,`<div class="choices">${M.columns(s).map(id=>button('place:'+r.id+':'+id,badge(id)+esc(destination(id))+(r.owner===id?icon('tick'):''),'choice')).join('')}</div>
     <div class="actions">${button('shift:'+r.id+':-1',icon('up')+'Move up','outline','',i?'':'disabled')}${button('shift:'+r.id+':1',icon('down')+'Move down','outline','',i<peers.length-1?'':'disabled')}</div>`)
 }
@@ -349,7 +386,7 @@ function locate(id){
   close()
   if(page!=='board'){page='board';render(true)}
   const card=$$('.board .card').find(el=>el.dataset.id===id)
-  if(!card)return
+  if(!card)return detail(get(id))
   card.classList.add('located')
   $('.cardname',card).focus({preventScroll:true})
   card.scrollIntoView({block:'center',inline:'center'})
@@ -739,6 +776,10 @@ async function act(b){
   if(a.startsWith('x'))return selectedRoutine()?.act(a,id,extra,b)
   const c=get(id),r=current(id)
   switch(a){
+    case 'focus':
+      if(id===focused()||id&&!M.person(s,id)?.active)return
+      return changeView(()=>{if(id)s.focusMember=id;else delete s.focusMember},'person')
+    case 'completed':return changeView(()=>{s.showCompleted=!s.showCompleted},'completed')
     case 'cycle':cycleDialog();break
     case 'startNow':confirmCycle();break
     case 'confirmCycle':return commit(()=>{M.startToday(s);home()},'New cycle started',{all:'merge',undo:true})
@@ -767,7 +808,13 @@ async function act(b){
       if(!M.contains(u.data.week,M.today(u.data))){
         undo=null;render();return toast('The previous cycle has ended. Choose a new reset date instead.')
       }
-      return commit(()=>{s=u.data},'Change undone',{all:!!u.all,activity:false,exact:true})
+      return commit(()=>{
+        const {focusMember,showCompleted}=s
+        s=u.data
+        if(M.person(s,focusMember)?.active)s.focusMember=focusMember
+        else delete s.focusMember
+        if(showCompleted!==undefined)s.showCompleted=showCompleted
+      },'Change undone',{all:!!u.all,activity:false,exact:true})
     }
     case 'log':return log(r,extra)
     case 'editEvent':{
@@ -788,7 +835,7 @@ async function act(b){
       break
     }
     case 'shift':{
-      const rows=s.week.rows.filter(a=>a.owner===r.owner),i=rows.indexOf(r)
+      const rows=visiblePeers(r),i=rows.indexOf(r)
       return place(id,r.owner,(rows[i+(extra==='1'?2:-1)]||{}).id)
     }
     case 'detail':detail(c);break
@@ -884,14 +931,25 @@ function targetAt(d){
   })
   document.querySelectorAll('.over,.before').forEach(n=>n.classList.remove('over','before'))
   if(!lane||routineViews[page]&&lane!==d.card.closest('.lane'))return null
-  lane.classList.add('over')
-  const before=$$('.card',lane).find(el=>{
+  // Only target a visible group in this person's column. Tapping the grip
+  // also offers empty groups, without keeping empty drop zones on screen.
+  const sections=$$('.timeGroup',lane)
+  const section=sections.find(el=>{
+    const rect=el.getBoundingClientRect()
+    return d.x>=rect.left&&d.x<=rect.right&&d.y>=rect.top&&d.y<=rect.bottom
+  })
+  if(sections.length&&!section)return null
+  const container=section||lane
+  container.classList.add('over')
+  const grid=!!focused()
+  const before=$$('.card',container).find(el=>{
     if(el===d.card)return false
     const rect=el.getBoundingClientRect()
+    if(grid)return d.y<rect.top||d.y<rect.bottom&&d.x<rect.left+rect.width/2
     return rect.top+rect.height/2>d.y
   })
   if(before)before.classList.add('before')
-  return {owner:lane.dataset.lane,before:before&&before.dataset.id}
+  return {owner:lane.dataset.lane,time:section?.dataset.time,before:before&&before.dataset.id}
 }
 function autoScroll(){
   if(!drag||!drag.clone)return
@@ -932,13 +990,24 @@ function endDrag(e){
   const target=e.type==='pointerup'&&targetAt(d)
   d.clone.remove();d.card.classList.remove('dragging')
   document.querySelectorAll('.over,.before').forEach(n=>n.classList.remove('over','before'))
-  suppressClick=Date.now()+350
-  if(target)(routineViews[page]?.move||place)(d.card.dataset.id,target.owner,target.before)
+  suppressClick=performance.now()+350
+  if(target)(routineViews[page]?.move||place)(d.card.dataset.id,target.owner,target.before,target.time)
 }
 for(const kind of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(kind,endDrag)
+// If the first tap hides a card, a second tap at the same spot must not
+// record a different activity that just slid underneath the finger.
+let lastCheck
 document.addEventListener('click',e=>{
-  if(Date.now()<suppressClick)return
+  const now=performance.now()
+  if(now<suppressClick&&e.target.closest('.grip'))return
   const b=e.target.closest('[data-act]')
+  const card=b?.closest('.card')
+  if(card&&e.detail&&!s.showCompleted&&b.matches('.indicator,.healthTick')){
+    const x=e.clientX,y=e.clientY
+    if(lastCheck&&now-lastCheck.at<350&&lastCheck.id!==card.dataset.id&&
+       Math.hypot(x-lastCheck.x,y-lastCheck.y)<24)return
+    lastCheck={at:now,x,y,id:card.dataset.id}
+  }else lastCheck=null
   if(b)act(b).catch(error)
   else if(e.target===overlay)close()
 })

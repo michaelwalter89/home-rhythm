@@ -13,6 +13,9 @@ const tracker=createTracker('health',{
 
 // Cycles remain storage partitions only. A check belongs to a household date,
 // a person, an activity and an explicit slot, regardless of cycle length.
+export const timeGroups=[['none','Not allocated'],['morning','Breakfast / morning'],['lunch','Lunch'],['evening','Dinner / evening']]
+export const timeOf=p=>p.timeGroup??'none'
+const validGroup=p=>p.timeGroup===undefined||timeGroups.some(([key])=>key===p.timeGroup)
 export const presets=['Morning','Breakfast','Lunch','Afternoon','Dinner','Bedtime']
 export const amountUnits=['Quantity','mL','tablets','capsules','drops','sprays','puffs','scoops','mg','g','micrograms','units']
 // Keep the entered decimal exact. No calculations or conversions between units.
@@ -66,6 +69,7 @@ export function dayView(s,p,day){
   return {checks,events,count,done:checks.length>0&&count===checks.length}
 }
 function savePlan(s,id,member,activity,rule){
+  if(!validGroup(rule))throw Error('Choose a time group.')
   if(!validTracking(rule.tracking))throw Error('Choose a daily target or select distinct occasions.')
   if(rule.tracking.on&&rule.kind!=='daily')throw Error('Choose a single date or weekdays.')
   const old=id&&tracker.plan(s,id)
@@ -110,8 +114,8 @@ export function tick(s,p,day,index,now=M.clock(s.zone)){
 function validate(s,check,unique){
   tracker.validate(s,check,unique)
   if(!s.health)return
-  const valid=p=>p.tracking===undefined||validTracking(p.tracking)&&
-    (p.kind==='daily'||p.kind==='days'&&!p.tracking.on)
+  const valid=p=>validGroup(p)&&(p.tracking===undefined||validTracking(p.tracking)&&
+    (p.kind==='daily'||p.kind==='days'&&!p.tracking.on))
   check(s.health.plans.every(valid))
   check(s.health.dailyIntro===undefined||typeof s.health.dailyIntro==='boolean')
   for(const w of [s.week,...s.archives])for(const r of tracker.rows(w)){

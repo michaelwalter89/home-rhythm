@@ -55,6 +55,7 @@ export function removeMember(s,id){
   if(!m||!m.active)throw Error('Choose an active household member.')
   if(active(s).length===1)throw Error('Keep at least one active household member.')
   releaseAssignments(s,id)
+  if(s.focusMember===id)delete s.focusMember
   m.active=false
 }
 export function saveMember(s,id,name,colour,reactivate=false){
