@@ -26,7 +26,8 @@ function migrate(s){
   return s
 }
 export async function read(){
-  const s=await load()
+  const {state:s,rev}=await load()
+  revision=rev
   if(s&&(s.format!==2||s.showOther===undefined)){
     const legacy=s.format!==2
     if(legacy)migrate(s)
@@ -37,6 +38,13 @@ export async function read(){
   }
   return s
 }
+// Both stores must come from the same read transaction. An export must never
+// advance this tab's edit revision, even if a newer board is now on disk.
+export async function backupSnapshot(){
+  const {state,rev}=await load()
+  if(!state||state.setup||state.demo)throw Error('No saved household found. Check the browser and device.')
+  return {state,stale:rev!==revision}
+}
 function load(){
   return new Promise((resolve,reject)=>{
     const t=db.transaction(['home','weeks'])
@@ -44,8 +52,7 @@ function load(){
     t.onabort=()=>reject(t.error)
     t.oncomplete=()=>{
       const data=meta.result
-      revision=data?data.rev:0
-      resolve(data?{...data.home,archives:history.result.reverse()}:null)
+      resolve({rev:data?data.rev:0,state:data?{...data.home,archives:history.result.reverse()}:null})
     }
   })
 }

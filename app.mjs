@@ -20,7 +20,7 @@ function range(w){
 }
 const colours=['Sage','Blue','Terracotta','Lavender','Honey','Rose','Teal','Stone']
 const nav={board:'Chore board',library:'Chore library',exercise:'Exercise',health:'Health',history:'History',settings:'Settings'}
-let s,page='board',busy=false,undo=null,timer,backFocus,installPrompt,offline=false
+let s,page='board',busy=false,undo=null,timer,backFocus,installPrompt,registration
 let distributionPeriod='current'
 let query='',filter='all',category='',who='',period='',historyMode='events',historyLimit=60
 const get=id=>M.chore(s,id),current=id=>M.row(s.week,id),label=id=>M.label(s,id)
@@ -118,6 +118,7 @@ function render(reset=false){
   }
   if($('.board')&&!reset){$('.board').scrollLeft=left;$('.board').scrollTop=top}
   if(s.setup===2&&opened.length){for(const el of $$("details[data-cat]"))el.open=opened.includes(el.dataset.cat);window.scrollTo(0,scroll)}
+  if(page==='settings')checkOffline()
   if(reset)window.scrollTo(0,0)
 }
 let visibleOffset=null,renderedDay=''
@@ -604,14 +605,14 @@ function settings(){
       <p>Save a backup regularly. The file includes your full history and is unencrypted. Keep it private. Restoring replaces all current data.</p>
       <div class="actions">${s.demo?'':button('backup',icon('save')+'Save backup','primary')}${button('restore',icon('restore')+'Restore backup','outline')}</div>
     </section><section class="panel"><h2>Using Home Rhythm</h2>
-      <p id="cacheState">${offline?'Offline files are ready.':'Offline files not confirmed. Keep this page open while online.'}</p>
+      <p id="cacheState" role="status">Offline files not confirmed. Keep this page open while online.</p>
       <p>On an Android tablet, open the browser menu and choose Install and create shortcut, Add to Home screen or Install app. Landscape gives you the most room.</p>
       ${installPrompt?button('install','Install app','primary'):''}
       <p>Drag the six dots to move a card, or tap them to pick a column. Tap a tick to correct a record. A named person’s tick saves straight away. Use Edit to change who did it.</p>
       ${s.exercise?.enabled?'<p>In Exercise, tap a circle to record a session or the + on a card to record together. Tap the name to edit, pause or copy the plan.</p>':''}
       <p>Move a chore to Not this cycle to defer it. Only cycles with recorded changes count towards deferrals.</p>
       ${s.health?.enabled||s.exercise?.enabled?'<p>Weekly counts stay the same in short or long cycles. Tap a plan name and choose Adjust target for this cycle only. Daily and weekday plans follow the actual dates.</p>':''}
-      <small>Home Rhythm · Version 10</small>
+      <small>Home Rhythm · Version ${esc($('meta[name="application-version"]').content)}</small>
     </section></div></div>`
 }
 function editMember(m,reactivate=false){
@@ -651,12 +652,19 @@ function savePrefs(d){
     if(!s[historyKeys[historyTab]]?.enabled)historyTab=0
   },'Settings saved',{all:next>=s.week.reset,activity:false})
 }
-function backup(){
-  const link=document.createElement('a')
-  link.download='Home-Rhythm-'+M.today(s)+'.json'
-  link.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}))
-  document.body.append(link);link.click();link.remove()
-  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+async function backup(){
+  busy=true
+  try{
+    const {state,stale}=await DB.backupSnapshot()
+    const link=document.createElement('a')
+    link.download='Home-Rhythm-'+M.today(state)+'.json'
+    link.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}))
+    document.body.append(link);link.click();link.remove()
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+    if(stale)toast('Backup includes newer changes from another tab. Reload to see them.',button('reload','Reload'))
+  }catch{
+    toast('Could not create a backup. Check device storage and try again.')
+  }finally{busy=false}
 }
 function backupSummary(data){
   const weeks=[data.week,...data.archives]
@@ -800,7 +808,7 @@ async function act(b){
       return commit(()=>M.saveMember(s,id,m.name,m.colour,true),'Member reactivated',{activity:false,undo:true})
     }
     case 'order':return commit(()=>M.reorderMember(s,id,Number(extra)),'Order updated',{undo:true,activity:false})
-    case 'backup':backup();break
+    case 'backup':return backup()
     case 'restore':$('#restore').click();break
     case 'confirmRestore':requestStorage();return commit(()=>{M.roll(imported);s=imported;home()},'Backup restored',{all:true,activity:false,exact:true})
     case 'install':if(installPrompt){await installPrompt.prompt();installPrompt=null;b.remove()}break
@@ -949,11 +957,36 @@ async function checkCycle(){
     undo=null;close();render(true);toast('A new cycle has started.')
   }catch(e){fatal(e)}finally{busy=false}
 }
+// A registered worker can outlive its files. Check only while Settings is
+// visible. Older workers may not reply, so never assume offline readiness.
+function checkOffline(){
+  const field=$('#cacheState')
+  if(!field||!registration?.active)return
+  if(registration.waiting){
+    field.textContent='An update is ready. Close all Home Rhythm tabs and windows, then reopen the app.'
+    return
+  }
+  const {port1,port2}=new MessageChannel()
+  const timer=setTimeout(()=>port1.close(),5000)
+  port1.onmessage=({data})=>{
+    clearTimeout(timer);port1.close()
+    if(!field.isConnected||registration.waiting)return
+    if(data.version!==$('meta[name="application-version"]').content){
+      field.textContent='The app version has changed. Close all Home Rhythm tabs and reopen the app.'
+    }else{
+      field.textContent=data.ready?'Offline files are ready.':'Offline files are incomplete. Stay online and save a backup. Keep your site data.'
+    }
+  }
+  try{registration.active.postMessage('check-offline',[port2])}catch{port1.close();clearTimeout(timer)}
+}
 async function boot(){
   if('serviceWorker' in navigator){
-    navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
-      offline=true
-      if($('#cacheState'))$('#cacheState').textContent='Offline files are ready.'
+    navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(reg=>{
+      registration=reg
+      const watch=()=>reg.installing?.addEventListener('statechange',checkOffline)
+      reg.addEventListener('updatefound',watch)
+      navigator.serviceWorker.addEventListener('controllerchange',checkOffline)
+      watch();checkOffline()
     }).catch(()=>{})
   }
   try{

@@ -71,15 +71,21 @@ Select **Hide from the shared board** in a plan to hide the card. Tap **Hidden p
 
 ## Updating a previous installation
 
-Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 10**. Keep the same browser profile and site address. Clearing site data can delete your board.
+Save a backup first. Open the existing app online, then close every Home Rhythm window and browser tab and reopen it from the same icon. Check **Settings → Using Home Rhythm** for **Version 11**. Keep the same browser profile and site address. Clearing site data can delete your board.
 
-The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 10 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
+Settings checks the installed version and the list of cached app files. If an update is waiting, close all Home Rhythm tabs and windows, then reopen the app. If files are incomplete, stay online and save a backup. Avoid clearing site data.
+
+The update keeps the existing IndexedDB name, version and object stores. Older weekly boards keep their original start dates and reset seven days later. Existing households can change the next reset immediately. New households start on their setup date. Version 11 accepts original weekly backups and later cycle backups. Each optional module adds data only when first enabled. Backups include both modules, library changes, targets and history, even while hidden. Restoring a backup replaces all data, so save a current copy before restoring an older file.
 
 ## Your data
 
-The app saves your household and history in this browser's local storage database (IndexedDB). Other devices have separate boards. Use **Settings → Save backup** before changing devices or clearing browser data. Keep the JSON file private and out of this public repository. To move to another device, use **Restore backup**. Before confirming, check the household name, cycle dates and record counts against the device. **Save current backup** downloads the existing household before you replace it. The preview shows the cycle in the file before any automatic rollover. Restoring replaces the board on that device.
+The app saves your household and history in this browser's local storage database (IndexedDB). Other devices have separate boards. Use **Settings → Save backup** before changing devices or clearing browser data. Both backup buttons take a snapshot of the latest saved household and archives in this browser profile. If another tab has saved changes, the file includes those changes. Reload the older tab before editing. Unsaved form entries are excluded. Keep the JSON file private and out of this public repository. To move to another device, use **Restore backup**. Before confirming, check the household name, cycle dates and record counts against the device. **Save current backup** downloads the existing household before you replace it. The preview shows the cycle in the file before any automatic rollover. Restoring replaces the board on that device.
 
 The page restricts scripts, connections and fonts to the same origin, allows bundled images and blocks form submissions. This does not encrypt the database or the exported file. Anyone with access to the browser profile or a backup can read the records.
+
+## Maintenance
+
+See the [maintenance log and changelog](MAINTENANCE.md). To run the multi-tab and offline regression checks with Python and Playwright for Chromium installed, run `python tests/maintenance.py` from the repository root. Set `CHROMIUM_PATH` if using a local Chromium executable. The test uses a temporary site on localhost and a fresh browser context. Playwright is only required for development.
 
 ## Publishing
 
