@@ -1,5 +1,12 @@
 # Home Rhythm maintenance log and changelog
 
+## 27 December 2026 · Version 16 to 17-pilot.1 · Development only
+
+Reviewed the release at 5d9effb. Independent devices previously needed manual file transfers. Added an optional, administrator-enrolled Firebase pilot with owner invitations, household-scoped rules, verified opt-in import, record changes, an offline queue and manual conflict review. The existing local board and database identifier remain separate from cloud replicas. No production deployment or account enrolment.
+
+- Passed the repository regression scripts, Auth and Firestore emulator tests, synthetic migration, offline restart, competing reset and tablet-sized browser checks. The older external weekly Health cases retain the documented version 16 fixture requirement.
+- The [pilot guide](CLOUD-PILOT.md) records the design decisions, estimates, limitations and rollback. Review origin trust, actual project restrictions, device behaviour and long-term storage before expansion. Private Health partitions and journal compaction remain deferred.
+
 ## 21 December 2026 · Version 15 to 16
 
 Reviewed main and gh-pages at abc3547. The Health board used one plan group even though it stored independent checks. Group the display and print rows by the saved occasion key, retaining the original check index. Recognised names override the old whole-plan group. Other labels use that group if configured. Individual display overrides take priority. No dosage, schedule, history or database migration.

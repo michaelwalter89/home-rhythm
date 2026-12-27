@@ -1,3 +1,4 @@
+import {cloudUI} from './cloud-ui.mjs'
 import {defaultStarts,validStarts,periodAt,periods} from './health.mjs'
 import {printPlanner} from './print-plan.mjs'
 import {distribution} from './distribution.mjs'
@@ -148,7 +149,7 @@ function render(reset=false){
   }else{
     const tabs=Object.entries(nav).filter(([id])=>(!focus||historyKeys.includes(id))&&(!routineViews[id]||s[id]?.enabled)).map(([id,name])=>button('page:'+id,(focus?'':icon(id))+`<span>${focus&&id==='board'?'Chores':name}</span>`,page===id?'selected':'','',page===id?'aria-current="page"':'')).join('')
     const banner=s.demo&&!focus?`<aside class="welcome"><div>${icon('leaf',23)}<div><strong>Try the example board</strong><span>Set up your home to start saving your own chores.</span></div></div><div>${button('restore','Restore backup','quiet')}${button('start','Set up my home','setup-btn')}</div></aside>`:''
-    app.innerHTML=`<header class="top">${focus?switcher(focus):logo}<nav class="${s.health?.enabled&&s.exercise?.enabled?'sixTabs':''}">${tabs}</nav>${focus?'':button('page:settings',icon('home',18)+`<span>${esc(s.name)}</span>`,'house')}</header>
+    app.innerHTML=`<header class="top">${focus?switcher(focus):logo}<nav class="${s.health?.enabled&&s.exercise?.enabled?'sixTabs':''}">${tabs}</nav>${focus?'':button('page:settings',icon('home',18)+`<span>${esc(s.name)}</span>`,'house')}</header>${cloud.badge()}
       <main class="${page}Page ${routineViews[page]?'routinePage boardPage':''}">${banner}${boardPage?(routineViews[page]?.board||boardView)(dashboard()):({library,history:historyPage,settings})[page]()}</main>`
     const selected=$('.switcher [aria-pressed=true]')
     if(selected){
@@ -634,6 +635,24 @@ function healthHours(){
     <fieldset class="periodTimes" ${s.health?.enabled?'':'disabled'}>${['Morning','Lunch','Evening'].map((label,i)=>
       field('period'+i,label+' starts',starts[i],'type="time" required')).join('')}</fieldset></details>`
 }
+const cloud=cloudUI({button,field,esc,modal,close,toast,state:()=>s,backup,
+  available:()=>!busy&&!drag&&overlay.hidden&&!$('#prefs[data-edited]'),
+  async apply(persist){
+    busy=true
+    try{
+      const next=await persist()
+      if(next){
+        s=next
+        undo=null
+        notice.hidden=true
+        if(routineViews[page]&&!s[page]?.enabled)home()
+        if(page==='history'&&!s[historyKeys[historyTab]]?.enabled)resetRoutines()
+        render()
+      }
+      return true
+    }finally{busy=false}
+  }
+})
 function settings(){
   const active=M.active(s),inactive=s.members.filter(m=>!m.active)
   const zones=Intl.supportedValuesOf?Intl.supportedValuesOf('timeZone'):['Australia/Melbourne','Australia/Sydney','Australia/Perth','Australia/Brisbane','Australia/Adelaide','Australia/Darwin','Australia/Hobart','Pacific/Auckland']
@@ -657,10 +676,10 @@ function settings(){
       ${inactive.length?`<details class="inactive"><summary>Inactive members (${inactive.length})</summary>
         ${inactive.map(m=>`<div class="librow">${button('person:'+m.id,badge(m.id)+esc(displayName(m))+icon('edit',16),'item')}
           ${button('reactivate:'+m.id,'Reactivate','text','Reactivate '+m.name)}</div>`).join('')}</details>`:''}</section></div>
-    <div><section class="panel"><h2>Data and backups</h2>
+    <div>${cloud.panel()}<section class="panel"><h2>Data and backups</h2>
       <p>${s.demo?'This example resets on reload. Set up your home to save changes.':'Your household lives in this browser on this device. Clearing site data, losing the tablet or changing web addresses can leave you without your records.'}</p>
-      <p>Save a backup regularly. The file includes your full history and is unencrypted. Keep it private. Restoring replaces all current data.</p>
-      <div class="actions">${s.demo?'':button('backup',icon('save')+'Save backup','primary')}${button('restore',icon('restore')+'Restore backup','outline')}</div>
+      <p>Save a backup regularly. The file includes your full history and is unencrypted. Keep it private. ${cloud.active()?'Disconnect to restore a backup to the separate local board.':'Restoring replaces all current data.'}</p>
+      <div class="actions">${s.demo?'':button('backup',icon('save')+'Save backup','primary')}${cloud.active()?'':button('restore',icon('restore')+'Restore backup','outline')}</div>
     </section><section class="panel"><h2>Using Home Rhythm</h2>
       <p id="cacheState" role="status">Offline files not confirmed. Keep this page open while online.</p>
       <p>On an Android tablet, open the browser menu and choose Install and create shortcut, Add to Home screen or Install app. Landscape gives you the most room.</p>
@@ -716,16 +735,17 @@ function savePrefs(d){
     if(!s[historyKeys[historyTab]]?.enabled)historyTab=0
   },'Settings saved',{all:next>=s.week.reset,activity:false})
 }
-async function backup(){
+async function backup(override=null,label='Home-Rhythm'){
   busy=true
   try{
-    const {state,stale}=await DB.backupSnapshot()
+    const {state,stale}=override?{state:override}:await DB.backupSnapshot()
     const link=document.createElement('a')
-    link.download='Home-Rhythm-'+M.today(state)+'.json'
+    link.download=label+'-'+M.today(state)+'.json'
     link.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}))
     document.body.append(link);link.click();link.remove()
     setTimeout(()=>URL.revokeObjectURL(link.href),30000)
     if(stale)toast('Backup includes newer changes from another tab. Reload to see them.',button('reload','Reload'))
+    if(!stale)return state
   }catch{
     toast('Could not create a backup. Check device storage and try again.')
   }finally{busy=false}
@@ -791,6 +811,8 @@ function requestStorage(){
 async function act(b){
   if(busy)return
   const [a,id,extra]=b.dataset.act.split(':')
+  if(a.startsWith('cloud-'))return cloud.handle(a.slice(6),id)
+  if(cloud.active()&&['restore','confirmRestore','start'].includes(a))return
   if(a==='reload'){location.reload();return}
   if(a==='xTab'){
     historyTab=Number(id)
@@ -900,6 +922,7 @@ async function act(b){
 document.addEventListener('submit',e=>{
   e.preventDefault()
   const f=e.target,data={}
+  if(f.id.startsWith('cloud-'))return cloud.handle(f.id.slice(6),'',f)
   new FormData(f).forEach((v,k)=>data[k]=v)
   if(f.id==='planForm')return planner.preview(f)
   if(f.id.startsWith('x'))return selectedRoutine()?.form(f,data)
@@ -914,6 +937,7 @@ document.addEventListener('submit',e=>{
 })
 document.addEventListener('input',e=>{
   const field=e.target
+  if(field.form?.id==='prefs')field.form.dataset.edited='true'
   if(field.name==='name'&&field.form?.searchChores)suggest(field.form)
   if(e.target.name==='resetDate')previewCycle(e.target.value)
   if(e.target.id==='query'){query=e.target.value;$('#results').innerHTML=results()}
@@ -1109,7 +1133,7 @@ async function boot(){
   }
   try{
     await DB.open()
-    s=await DB.read()||M.example()
+    s=await cloud.boot()||await DB.read()||M.example()
     if(!s.demo&&M.roll(s))await DB.save(s,'merge')
     render()
     document.addEventListener('visibilitychange',checkCycle)

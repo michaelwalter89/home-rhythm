@@ -1,0 +1,4 @@
+{"indexes":[],"fieldOverrides":[
+  {"collectionGroup":"changes","fieldPath":"body","indexes":[]},
+  {"collectionGroup":"parts","fieldPath":"body","indexes":[]}
+]}
