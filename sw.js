@@ -1,8 +1,8 @@
 // Bump on release. The active worker keeps a consistent shell until all tabs close.
 const prefix='rhythm:'+self.registration.scope+':'
-const version='16'
+const version='17-pilot.1'
 const cacheName=prefix+version
-const assets=['./','index.html','style.css','app.mjs','print-plan.mjs','monthly.mjs','planner.css','distribution.mjs','chore-search.mjs','routines.mjs','exercise.mjs','health.mjs','daily-health-ui.mjs','exercise-ui.mjs','model.mjs','storage.mjs','library.mjs','icons.mjs',
+const assets=['./','index.html','style.css','app.mjs','cloud-ui.mjs','cloud-config.mjs','cloud-records.mjs','cloud-sync.mjs','cloud-sdk.mjs','print-plan.mjs','monthly.mjs','planner.css','distribution.mjs','chore-search.mjs','routines.mjs','exercise.mjs','health.mjs','daily-health-ui.mjs','exercise-ui.mjs','model.mjs','storage.mjs','library.mjs','icons.mjs',
   'manifest.webmanifest','icon-192.png','icon-512.png','mark.svg','DMSans_400Regular.woff',
   'DMSans_700Bold.woff','Fraunces_400Regular.woff']
 self.addEventListener('install',e=>e.waitUntil(

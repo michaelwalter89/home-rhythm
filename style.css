@@ -509,3 +509,8 @@ button.confirmRemoval:not(:disabled):hover{background:#813c2a}
 @media(max-width:490px){
   .customRow,.occasionOptions{grid-template-columns:1fr}
 }
+
+.cloud code,[role=dialog] code{display:block;overflow-wrap:anywhere;user-select:all;margin:.35rem 0}
+.cloud .actions{margin:10px 0;flex-wrap:wrap;justify-content:flex-start}
+.cloud [role=status]{color:var(--green);font-weight:700}
+.syncBadge{color:var(--muted);font-size:.8rem;align-self:flex-end;margin:4px var(--side) 0}

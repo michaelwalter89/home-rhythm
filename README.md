@@ -1,5 +1,7 @@
 # Home Rhythm
 
+**Development branch · 17-pilot.1**  See the [private Firebase pilot guide](CLOUD-PILOT.md) for setup, migration, security limits, costs, tests and rollback. The pilot is disabled by default. Keep real records local pending review and explicit approval. The installation instructions below describe the existing local release.
+
 [Open Home Rhythm](https://michaelwalter89.github.io/home-rhythm/)
 
 A household chore board with optional exercise and health plans for one shared device. Try the example board or choose **Set up my home** to start saving your own chores.
@@ -142,6 +144,6 @@ For printable plans, run `node tests/monthly.mjs` and `python tests/printing.py`
 
 ## Publishing
 
-This repository contains the static app at the root. No build or dependencies are required. The release branch is `gh-pages`. To publish an update, keep the files together, update the cache version and any changed asset paths in `sw.js`, then advance the release branch to the tested commit. Reopen the app online after closing all its windows to activate an update.
+This repository contains the static app at the root. Local-only mode requires no build or dependencies. Only a separately configured pilot build can connect to Firebase. Do not publish the development branch. The release branch is `gh-pages`. To publish an update, keep the files together, update the cache version and any changed asset paths in `sw.js`, then advance the release branch to the tested commit. Reopen the app online after closing all its windows to activate an update.
 
 DM Sans and Fraunces are bundled under the SIL Open Font Licence. Both licence files are included.

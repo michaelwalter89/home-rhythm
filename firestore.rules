@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function pilot() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password'
+        && get(/databases/$(database)/documents/pilots/$(request.auth.uid)).data.enabled == true;
+    }
+    function key(id) { return id.matches('[a-zA-Z0-9_-]{16,96}'); }
+    match /homes/{h} {
+      function root() { return /databases/$(database)/documents/homes/$(h); }
+      function owner() { return get(root()).data.owner == request.auth.uid; }
+      function member() {
+        return owner() || (get(root()).data.ready == true &&
+          get(/databases/$(database)/documents/homes/$(h)/access/$(request.auth.uid)).data.state == 'active');
+      }
+      function next(old,d) {
+        return old.ready && d.diff(old).affectedKeys().hasOnly(['v','tip']) &&
+          d.v == old.v + 1 && key(d.tip) &&
+          getAfter(/databases/$(database)/documents/homes/$(h)/changes/$(d.tip)).data.v == d.v;
+      }
+      allow get: if pilot() && member();
+      allow create: if pilot() && key(h) &&
+        request.resource.data.keys().hasOnly(['owner','n','v','tip','ready','format']) &&
+        request.resource.data.owner == request.auth.uid && request.resource.data.format == 1 &&
+        request.resource.data.v == 0 && request.resource.data.tip == '' &&
+        request.resource.data.ready == false && request.resource.data.n is int &&
+        request.resource.data.n > 0 && request.resource.data.n <= 256;
+      allow update: if pilot() && member() && (
+        (!resource.data.ready && owner() && request.resource.data.ready == true &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ready'])) ||
+        next(resource.data,request.resource.data));
+      match /access/{uid} {
+        function invitation(d) {
+          return owner() && uid != request.auth.uid && key(uid) && get(root()).data.ready &&
+            d.keys().hasOnly(['state','at']) && d.state == 'invited' && d.at == request.time;
+        }
+        allow get: if pilot() && (uid == request.auth.uid || owner());
+        allow list: if pilot() && owner();
+        allow create: if pilot() && invitation(request.resource.data);
+        allow update: if pilot() && (
+          (uid == request.auth.uid && resource.data.state == 'invited' &&
+            request.time < resource.data.at + duration.value(48,'h') &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state']) &&
+            request.resource.data.state == 'active') ||
+          invitation(request.resource.data));
+        allow delete: if pilot() && owner();
+      }
+      match /parts/{part} {
+        allow read: if pilot() && member();
+        allow create: if pilot() && owner() && !get(root()).data.ready &&
+          part.matches('[0-9]{3}') && int(part) < get(root()).data.n &&
+          request.resource.data.keys().hasOnly(['body']) &&
+          request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 200000;
+      }
+      match /changes/{op} {
+        allow read: if pilot() && member();
+        allow create: if pilot() && member() && get(root()).data.ready && key(op) &&
+          request.resource.data.keys().hasOnly(['body','v','by','at']) &&
+          request.resource.data.by == request.auth.uid && request.resource.data.at == request.time &&
+          request.resource.data.body is string && request.resource.data.body.size() >= 2 && request.resource.data.body.size() <= 200000 &&
+          request.resource.data.body.matches('^\\[.*\\]$') &&
+          request.resource.data.v == get(root()).data.v + 1 &&
+          getAfter(root()).data.tip == op && getAfter(root()).data.v == request.resource.data.v;
+      }
+    }
+    // No other paths, including pilot enrolment, are client-writable.
+  }
+}

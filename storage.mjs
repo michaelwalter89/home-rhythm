@@ -41,6 +41,7 @@ export async function read(){
 // Both stores must come from the same read transaction. An export must never
 // advance this tab's edit revision, even if a newer board is now on disk.
 export async function backupSnapshot(){
+  if(replica)return replica.backup()
   const {state,rev}=await load()
   if(!state||state.setup||state.demo)throw Error('No saved household found. Check the browser and device.')
   return {state,stale:rev!==revision}
@@ -57,6 +58,7 @@ function load(){
   })
 }
 export function save(s,all=false){
+  if(replica)return replica.save(s)
   const {archives,...home}=s
   return new Promise((resolve,reject)=>{
     const t=db.transaction(['home','weeks'],'readwrite')
@@ -137,4 +139,31 @@ export function validate(s){
   for(const t of trackers())t.validate(s,check,unique)
   check(s.week.rows.every(r=>columns(s).includes(r.owner)))
   return s
+}
+
+// Cloud replicas use independent keys in the existing store. No change to
+// the original current, rev or weeks records. A tab cannot overwrite a newer
+// local queue, even if its network request started before the other tab saved.
+let replica=null
+export function useReplica(store){replica=store}
+export function readReplica(key){
+  return new Promise((resolve,reject)=>{
+    const r=db.transaction('home').objectStore('home').get(key)
+    r.onsuccess=()=>resolve(r.result)
+    r.onerror=()=>reject(r.error)
+  })
+}
+export function writeReplica(key,expected,value){
+  if(!key.startsWith('cloud17:'))throw Error('Invalid cache key')
+  return new Promise((resolve,reject)=>{
+    const t=db.transaction('home','readwrite'),store=t.objectStore('home'),r=store.get(key)
+    let conflict=false
+    r.onsuccess=()=>{
+      if(r.result?.stamp!==expected){conflict=true;t.abort();return}
+      if(value===null)store.delete(key)
+      else store.put(value,key)
+    }
+    t.onabort=()=>reject(conflict?Error('Another tab saved changes. Reload before continuing.'):t.error)
+    t.oncomplete=()=>resolve()
+  })
 }
