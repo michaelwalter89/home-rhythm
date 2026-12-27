@@ -56,6 +56,16 @@ function load(){
     }
   })
 }
+// Only read the revision before comparing restore totals. The write transaction
+// still checks again in case another tab saves while the preview is open.
+export function isCurrent(){
+  return new Promise((resolve,reject)=>{
+    const t=db.transaction('home')
+    const check=t.objectStore('home').get('rev')
+    t.onabort=()=>reject(t.error)
+    t.oncomplete=()=>resolve((check.result??0)===revision)
+  })
+}
 export function save(s,all=false){
   const {archives,...home}=s
   return new Promise((resolve,reject)=>{

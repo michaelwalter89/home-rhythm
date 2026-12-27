@@ -768,7 +768,11 @@ $('#restore').onchange=e=>{
   const file=e.target.files[0]
   if(!file)return
   const reader=new FileReader()
-  reader.onload=()=>{
+  reader.onload=async ()=>{
+    let current
+    try{current=await DB.isCurrent()}
+    catch{return toast('Could not check saved data. Reload before restoring.',button('reload','Reload'))}
+    if(!current)return toast('Another tab saved changes. Reload before restoring.',button('reload','Reload'))
     try{
       const data=DB.validate(JSON.parse(reader.result))
       const preview=restorePreview(data)

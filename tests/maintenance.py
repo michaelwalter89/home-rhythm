@@ -54,6 +54,13 @@ def check(context, url, site):
     b = open_app()
     tap(b, 'page:settings')
 
+    # Keep a valid preview open across a save in a different tab.
+    pending = open_app()
+    tap(pending, 'page:settings')
+    pending.set_input_files('#restore', {'name': 'original.json', 'mimeType': 'application/json',
+                                         'buffer': json.dumps(original).encode()})
+    expect(pending.locator('[data-act="confirmRestore"]')).to_be_visible()
+
     # Save a tick and archive it while B still has the original household open.
     tap(a, 'page:board')
     tap(a, 'log:c0:2026-12-21')
@@ -71,10 +78,23 @@ def check(context, url, site):
     assert current['week']['start'] == '2026-12-22'
     assert backup(b) == current
     expect(b.locator('#notice')).to_contain_text('newer changes')
+    # The old tab still has the first cycle in memory. Do not present those
+    # totals as the current device or offer a restore that cannot commit.
+    b.set_input_files('#restore', {'name': 'earlier.json', 'mimeType': 'application/json',
+                                   'buffer': json.dumps(original).encode()})
+    expect(b.locator('#notice')).to_contain_text('Reload before restoring')
+    expect(b.locator('[data-act="confirmRestore"]')).to_have_count(0)
+    assert backup(a) == current
+    print('PASS stale restore comparison blocked without changing the household')
     b.tap('#prefs [type=submit]')
     expect(b.locator('main')).to_contain_text('Another tab saved changes')
     assert backup(a) == current
     b.close()
+    tap(pending, 'confirmRestore')
+    expect(pending.locator('main')).to_contain_text('Another tab saved changes')
+    assert backup(a) == current
+    pending.close()
+    print('PASS save during an open restore preview still blocks replacement')
     print('PASS latest backup from stale tab and continued write protection')
 
     context.set_offline(True)

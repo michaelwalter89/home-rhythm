@@ -1,5 +1,12 @@
 # Home Rhythm maintenance log and changelog
 
+## 28 December 2026 · Version 16 to 17
+
+Reviewed main and gh-pages at 5d9effb. No open issues. In a second tab the restore preview reported zero completions and archives after the first tab had saved one of each. The final transaction already prevented replacement. Check just the saved revision before displaying totals and offer Reload if the tab is out of date. Keep the transaction check for changes during preview.
+
+- Added regressions for both timings. All repository Node and Chromium scripts passed with synthetic data, including populated v11, v13 and v16 upgrades, v15 plan fixtures, rollover, deferrals, offline restart, tablet touch emulation and printing. Offline restores of v4, v5, v7 and v8 samples matched the expected exports. Malformed files were rejected. The external suite remained at 65/72 on both versions and 72/72 with its legacy weekly Health fixture.
+- Reviewed validation, escaping, storage, dependencies, credentials, cache scope and touch controls. No new network calls, database changes or backup format changes. Physical Android behaviour remains untested. Backups are still readable JSON. Defer encryption pending a recovery decision and avoid automatic cache repair that could mix releases.
+
 ## 21 December 2026 · Version 15 to 16
 
 Reviewed main and gh-pages at abc3547. The Health board used one plan group even though it stored independent checks. Group the display and print rows by the saved occasion key, retaining the original check index. Recognised names override the old whole-plan group. Other labels use that group if configured. Individual display overrides take priority. No dosage, schedule, history or database migration.
